@@ -1969,7 +1969,7 @@ do
 
     authRequest = function(path, method, payload, bearer)
         if type(requestFunction) ~= "function" then
-            return nil, nil, "Solara request() is unavailable"
+            return nil, nil, "HTTP request adapter is unavailable"
         end
         local headers = { ["Accept"] = "application/json" }
         if payload ~= nil then headers["Content-Type"] = "application/json" end
@@ -1988,9 +1988,9 @@ do
             return AuthHttp:JSONDecode(responseBody)
         end)
         if not decodedOk or type(decoded) ~= "table" then
-            return nil, tonumber(response.StatusCode), "Invalid server response"
+            return nil, responseStatus, "Invalid server response"
         end
-        return decoded, tonumber(response.StatusCode) or 0, nil
+        return decoded, responseStatus or 0, nil
     end
 
     local overlay = Instance.new("Frame")
