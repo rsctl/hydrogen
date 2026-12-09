@@ -8,8 +8,6 @@ local TweenService = game:GetService("TweenService")
 local LocalPlayer = Players.LocalPlayer
 local Mouse = LocalPlayer:GetMouse()
 
--- Hydrogen Auth client state. Authentication is completed before feature
--- initialization; the access token remains memory-only.
 local Auth = {
     authorized = false,
     invalid = false,
@@ -1920,8 +1918,6 @@ Screen.DisplayOrder = 100
 Screen.ZIndexBehavior = Enum.ZIndexBehavior.Global
 Screen.Parent = Gui
 
--- Integrated Hydrogen Auth gate. The web panel issues a short-lived,
--- single-use application code; permanent license keys/passwords never enter Lua.
 do
     local AUTH_API = "https://keyauth-u56.pages.dev"
     local DASHBOARD_URL = "https://keyauth-u56.pages.dev/dashboard"
@@ -1996,52 +1992,161 @@ do
     local overlay = Instance.new("Frame")
     overlay.Name = "HydrogenAuthGate"
     overlay.Size = UDim2.fromScale(1, 1)
-    overlay.BackgroundColor3 = Color3.fromRGB(8, 11, 17)
-    overlay.BackgroundTransparency = 0.18
+    overlay.BackgroundColor3 = Color3.new(0, 0, 0)
+    overlay.BackgroundTransparency = 0.45
     overlay.BorderSizePixel = 0
     overlay.ZIndex = 50
     overlay.Parent = Screen
 
+    local gateWindow = Instance.new("Frame")
+    gateWindow.Name = "Window"
+    gateWindow.AnchorPoint = Vector2.new(0.5, 0.5)
+    gateWindow.Position = UDim2.fromScale(0.5, 0.5)
+    gateWindow.Size = UDim2.fromOffset(380, 228)
+    gateWindow.BackgroundColor3 = Theme.Window
+    gateWindow.BorderSizePixel = 0
+    gateWindow.Active = true
+    gateWindow.ZIndex = 51
+    gateWindow.Parent = overlay
+
+    local gateAccent = Instance.new("Frame")
+    gateAccent.Name = "AccentBorder"
+    gateAccent.Position = UDim2.fromOffset(1, 1)
+    gateAccent.Size = UDim2.new(1, -2, 1, -2)
+    gateAccent.BackgroundColor3 = Theme.Accent
+    gateAccent.BorderSizePixel = 0
+    gateAccent.ZIndex = 51
+    gateAccent.Parent = gateWindow
+
     local card = Instance.new("Frame")
-    card.Name = "AuthCard"
-    card.AnchorPoint = Vector2.new(0.5, 0.5)
-    card.Position = UDim2.fromScale(0.5, 0.5)
-    card.Size = UDim2.fromOffset(390, 252)
-    card.BackgroundColor3 = Theme.Window
+    card.Name = "Body"
+    card.Position = UDim2.fromOffset(1, 1)
+    card.Size = UDim2.new(1, -2, 1, -2)
+    card.BackgroundColor3 = Theme.Body
     card.BorderSizePixel = 0
     card.ZIndex = 51
-    card.Parent = overlay
-    Instance.new("UICorner", card).CornerRadius = UDim.new(0, 8)
-    Theme.border(card, Theme.Accent, 1)
+    card.Parent = gateAccent
 
-    local function authLabel(name, text, position, size, textSize, color)
+    local gateTitleBar = Instance.new("Frame")
+    gateTitleBar.Name = "DragBar"
+    gateTitleBar.Size = UDim2.new(1, 0, 0, 24)
+    gateTitleBar.BackgroundTransparency = 1
+    gateTitleBar.BorderSizePixel = 0
+    gateTitleBar.Active = true
+    gateTitleBar.ZIndex = 52
+    gateTitleBar.Parent = card
+
+    local gateTitle = Instance.new("TextLabel")
+    gateTitle.Name = "Title"
+    gateTitle.Position = UDim2.fromOffset(8, 0)
+    gateTitle.Size = UDim2.new(0, 100, 1, 0)
+    gateTitle.BackgroundTransparency = 1
+    gateTitle.Text = "Hydrogen"
+    gateTitle.ZIndex = 52
+    Theme.label(gateTitle, 17, Theme.Accent)
+    gateTitle.TextXAlignment = Enum.TextXAlignment.Left
+    gateTitle.Parent = gateTitleBar
+
+    local gatePill = Instance.new("TextLabel")
+    gatePill.Name = "Pill"
+    gatePill.AnchorPoint = Vector2.new(1, 0.5)
+    gatePill.Position = UDim2.new(1, -8, 0.5, 0)
+    gatePill.Size = UDim2.fromOffset(84, 16)
+    gatePill.BackgroundColor3 = Theme.Elem
+    gatePill.BorderSizePixel = 0
+    gatePill.Text = "Key System"
+    gatePill.ZIndex = 52
+    Theme.label(gatePill, 14, Theme.Sub)
+    Theme.border(gatePill, Theme.Border)
+    gatePill.Parent = gateTitleBar
+
+    local gateContent = Instance.new("Frame")
+    gateContent.Name = "Content"
+    gateContent.Position = UDim2.fromOffset(8, 30)
+    gateContent.Size = UDim2.new(1, -16, 1, -38)
+    gateContent.BackgroundTransparency = 1
+    gateContent.ZIndex = 52
+    gateContent.Parent = card
+
+    local gateSplit = Instance.new("Frame")
+    gateSplit.Name = "Split"
+    gateSplit.Position = UDim2.fromOffset(0, -4)
+    gateSplit.Size = UDim2.new(1, 0, 0, 1)
+    gateSplit.BackgroundColor3 = Theme.Section
+    gateSplit.BorderSizePixel = 0
+    gateSplit.ZIndex = 52
+    gateSplit.Parent = gateContent
+
+    local function gateSection(text, y)
+        local band = Instance.new("Frame")
+        band.Name = "Band"
+        band.Position = UDim2.fromOffset(0, y)
+        band.Size = UDim2.new(1, 0, 0, 18)
+        band.BackgroundColor3 = Theme.Elem
+        band.BackgroundTransparency = 0.35
+        band.BorderSizePixel = 0
+        band.ZIndex = 52
+        band.Parent = gateContent
+        local mark = Instance.new("Frame")
+        mark.Name = "Mark"
+        mark.Size = UDim2.new(0, 2, 1, 0)
+        mark.BackgroundColor3 = Theme.Accent
+        mark.BorderSizePixel = 0
+        mark.ZIndex = 53
+        mark.Parent = band
         local label = Instance.new("TextLabel")
-        label.Name = name
-        label.Position = position
-        label.Size = size
+        label.Position = UDim2.fromOffset(8, 0)
+        label.Size = UDim2.new(1, -16, 1, 0)
         label.BackgroundTransparency = 1
         label.Text = text
-        label.TextWrapped = true
+        label.ZIndex = 53
+        Theme.label(label, 15, Theme.Text)
         label.TextXAlignment = Enum.TextXAlignment.Left
-        label.TextYAlignment = Enum.TextYAlignment.Center
-        label.ZIndex = 52
-        Theme.label(label, textSize, color)
-        label.Parent = card
-        return label
+        label.Parent = band
     end
 
-    authLabel("Title", "HYDROGEN AUTH", UDim2.fromOffset(20, 16),
-        UDim2.new(1, -40, 0, 26), 19, Theme.Accent)
-    authLabel("Subtitle", "Sign in with a temporary application code", UDim2.fromOffset(20, 44),
-        UDim2.new(1, -40, 0, 20), 13, Theme.Sub)
-    authLabel("Instructions",
-        "Open your web dashboard, sign in, then generate a one-time code from Application Access. The code expires after 2 minutes.",
-        UDim2.fromOffset(20, 72), UDim2.new(1, -40, 0, 42), 13, Theme.Text)
+    local function gateButton(name, text, position, size, strokeColor)
+        local button = Instance.new("TextButton")
+        button.Name = name
+        button.Position = position
+        button.Size = size
+        button.BackgroundColor3 = Theme.Elem
+        button.BorderSizePixel = 0
+        button.AutoButtonColor = false
+        button.Selectable = false
+        button.Text = text
+        button.ZIndex = 53
+        Theme.label(button, 14, Theme.Text)
+        button.TextTruncate = Enum.TextTruncate.AtEnd
+        Instance.new("UICorner", button).CornerRadius = UDim.new(0, 5)
+        local stroke = Theme.border(button, strokeColor or Theme.Border)
+        button.MouseEnter:Connect(function()
+            if button.Active then stroke.Color = Theme.TabBorder end
+        end)
+        button.MouseLeave:Connect(function() stroke.Color = strokeColor or Theme.Border end)
+        button.Parent = gateContent
+        return button
+    end
+
+    gateSection("Access Code", 0)
+
+    local gateHelp = Instance.new("TextLabel")
+    gateHelp.Name = "Instructions"
+    gateHelp.Position = UDim2.fromOffset(0, 22)
+    gateHelp.Size = UDim2.new(1, 0, 0, 34)
+    gateHelp.BackgroundTransparency = 1
+    gateHelp.Text = "Sign in to your web dashboard and generate an app login code. Paste it below. It works once and expires in 2 minutes."
+    gateHelp.TextWrapped = true
+    gateHelp.ZIndex = 53
+    Theme.label(gateHelp, 14, Theme.Sub)
+    gateHelp.TextXAlignment = Enum.TextXAlignment.Left
+    gateHelp.TextYAlignment = Enum.TextYAlignment.Top
+    gateHelp.Parent = gateContent
 
     local codeBox = Instance.new("TextBox")
     codeBox.Name = "AccessCode"
-    codeBox.Position = UDim2.fromOffset(20, 124)
-    codeBox.Size = UDim2.new(1, -40, 0, 34)
+    codeBox.Position = UDim2.fromOffset(0, 60)
+    codeBox.Size = UDim2.new(1, 0, 0, 22)
     codeBox.BackgroundColor3 = Theme.Elem
     codeBox.BorderSizePixel = 0
     codeBox.ClearTextOnFocus = false
@@ -2049,49 +2154,98 @@ do
     codeBox.PlaceholderColor3 = Theme.Sub
     codeBox.Text = ""
     codeBox.TextXAlignment = Enum.TextXAlignment.Left
-    codeBox.ZIndex = 52
+    codeBox.TextTruncate = Enum.TextTruncate.AtEnd
+    codeBox.ZIndex = 53
     Theme.label(codeBox, 14, Theme.Text)
-    codeBox.Parent = card
+    codeBox.Parent = gateContent
     Instance.new("UICorner", codeBox).CornerRadius = UDim.new(0, 5)
-    Theme.border(codeBox, Theme.Border)
+    local codeStroke = Theme.border(codeBox, Theme.Border)
+    codeBox.Focused:Connect(function() codeStroke.Color = Theme.Accent end)
+    codeBox.FocusLost:Connect(function() codeStroke.Color = Theme.Border end)
     local codePadding = Instance.new("UIPadding")
-    codePadding.PaddingLeft = UDim.new(0, 9)
-    codePadding.PaddingRight = UDim.new(0, 9)
+    codePadding.PaddingLeft = UDim.new(0, 8)
+    codePadding.PaddingRight = UDim.new(0, 8)
     codePadding.Parent = codeBox
 
-    local authButton = Instance.new("TextButton")
-    authButton.Name = "Authenticate"
-    authButton.Position = UDim2.fromOffset(20, 168)
-    authButton.Size = UDim2.new(1, -40, 0, 30)
-    authButton.BackgroundColor3 = Theme.Accent
-    authButton.BorderSizePixel = 0
-    authButton.AutoButtonColor = true
-    authButton.Text = "AUTHENTICATE"
-    authButton.ZIndex = 52
-    Theme.label(authButton, 14, Color3.new(1, 1, 1))
-    authButton.Parent = card
-    Instance.new("UICorner", authButton).CornerRadius = UDim.new(0, 5)
+    local authButton = gateButton("Authenticate", "Authenticate",
+        UDim2.fromOffset(0, 88), UDim2.new(0.5, -3, 0, 20), Theme.Accent)
+    local dashboardButton = gateButton("DashboardLink", "Copy Dashboard URL",
+        UDim2.new(0.5, 3, 0, 88), UDim2.new(0.5, -3, 0, 20))
 
-    local authStatus = authLabel("Status", "Waiting for access code...",
-        UDim2.fromOffset(20, 204), UDim2.new(1, -40, 0, 18), 12, Theme.Sub)
+    gateSection("End Session", 116)
+    local destroyButton = gateButton("Destroy", "Destroy Hydrogen",
+        UDim2.fromOffset(0, 138), UDim2.new(1, 0, 0, 20), Theme.Off)
 
-    local dashboardButton = Instance.new("TextButton")
-    dashboardButton.Name = "DashboardLink"
-    dashboardButton.Position = UDim2.fromOffset(20, 226)
-    dashboardButton.Size = UDim2.new(1, -40, 0, 16)
-    dashboardButton.BackgroundTransparency = 1
-    dashboardButton.BorderSizePixel = 0
-    dashboardButton.Text = "COPY DASHBOARD URL"
-    dashboardButton.TextXAlignment = Enum.TextXAlignment.Left
-    dashboardButton.ZIndex = 52
-    Theme.label(dashboardButton, 11, Theme.Accent)
-    dashboardButton.Parent = card
+    local authStatus = Instance.new("TextLabel")
+    authStatus.Name = "Status"
+    authStatus.Position = UDim2.new(0, 0, 1, -20)
+    authStatus.Size = UDim2.new(1, 0, 0, 20)
+    authStatus.BackgroundColor3 = Theme.Panel
+    authStatus.BorderSizePixel = 0
+    authStatus.Text = "  Waiting for access code..."
+    authStatus.ZIndex = 53
+    Theme.label(authStatus, 12, Theme.Sub)
+    authStatus.TextXAlignment = Enum.TextXAlignment.Left
+    authStatus.TextTruncate = Enum.TextTruncate.AtEnd
+    authStatus.ClipsDescendants = true
+    Theme.border(authStatus, Theme.Border)
+    authStatus.Parent = gateContent
+
+    local gateDrag = nil
+    local gateDragConn = UserInputService.InputChanged:Connect(function(input)
+        if gateDrag and (input.UserInputType == Enum.UserInputType.MouseMovement
+            or input.UserInputType == Enum.UserInputType.Touch) then
+            local delta = input.Position - gateDrag.start
+            gateWindow.Position = UDim2.new(gateDrag.origin.X.Scale, gateDrag.origin.X.Offset + delta.X,
+                gateDrag.origin.Y.Scale, gateDrag.origin.Y.Offset + delta.Y)
+        end
+    end)
+    gateTitleBar.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+            or input.UserInputType == Enum.UserInputType.Touch then
+            gateDrag = { start = input.Position, origin = gateWindow.Position }
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then gateDrag = nil end
+            end)
+        end
+    end)
+    overlay.Destroying:Connect(function()
+        gateDrag = nil
+        if gateDragConn.Connected then gateDragConn:Disconnect() end
+    end)
+
+    local gateDestroyed = false
+    local function sendGateLogout(token)
+        if type(token) ~= "string" or Auth.logoutSent then return end
+        Auth.logoutSent = true
+        task.spawn(function()
+            pcall(authRequest, "/api/v1/client/logout", "POST", nil, token)
+        end)
+    end
+    local function destroyGate()
+        if gateDestroyed then return end
+        gateDestroyed = true
+        Auth.authorized = false
+        Auth.invalid = true
+        Auth.invalidReason = "Destroyed from the key system."
+        local token = Auth.token
+        Auth.token = nil
+        sendGateLogout(token)
+        for _, connection in ipairs(Connections) do
+            if connection.Connected then connection:Disconnect() end
+        end
+        table.clear(Connections)
+        pcall(cleanupMovement)
+        if gateDragConn.Connected then gateDragConn:Disconnect() end
+        Screen:Destroy()
+    end
+    destroyButton.MouseButton1Click:Connect(destroyGate)
 
     local authBusy = false
     local authPermanent = false
     local function setAuthStatus(message, color)
         if authStatus and authStatus.Parent then
-            authStatus.Text = tostring(message)
+            authStatus.Text = "  " .. tostring(message)
             authStatus.TextColor3 = color or Theme.Sub
         end
     end
@@ -2099,7 +2253,7 @@ do
         authBusy = value
         authButton.Active = not value and not authPermanent
         authButton.AutoButtonColor = not value and not authPermanent
-        authButton.Text = value and "PLEASE WAIT..." or "AUTHENTICATE"
+        authButton.Text = value and "Please Wait..." or "Authenticate"
         codeBox.TextEditable = not value and not authPermanent
     end
     local function permanentAuthFailure(message)
@@ -2109,11 +2263,16 @@ do
         codeBox.TextEditable = false
         authButton.Active = false
         authButton.AutoButtonColor = false
-        authButton.Text = "ACCESS BLOCKED"
+        authButton.Text = "Access Blocked"
         setAuthStatus(message, Color3.fromRGB(255, 105, 105))
     end
 
     local function beginAuthorizedSession(token, data)
+        if gateDestroyed or not Screen.Parent then
+            Auth.token = nil
+            sendGateLogout(token)
+            return
+        end
         Auth.token = token
         Auth.heartbeatSeconds = math.clamp(tonumber(data.heartbeat_seconds) or 15, 5, 60)
         Auth.timeoutSeconds = math.clamp(tonumber(data.timeout_seconds) or 45, 20, 180)
@@ -2183,6 +2342,10 @@ do
             local data, statusCode, requestError = authRequest(
                 "/api/v1/client/login", "POST", { code = code, hwid = deviceHwid }, nil
             )
+            if gateDestroyed or not Screen.Parent then
+                if data and type(data.token) == "string" then sendGateLogout(data.token) end
+                return
+            end
             if not data then
                 setAuthBusy(false)
                 setAuthStatus("Connection error: " .. tostring(requestError or statusCode or "unknown"),
@@ -2231,7 +2394,7 @@ do
 
             setAuthStatus("Another application session is active. Waiting for it to close...",
                 Color3.fromRGB(245, 174, 118))
-            authButton.Text = "WAITING FOR SESSION"
+            authButton.Text = "Waiting for Session"
             codeBox.TextEditable = false
 
             while Screen.Parent and not Auth.authorized and not Auth.invalid do
