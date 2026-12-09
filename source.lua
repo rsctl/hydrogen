@@ -2325,8 +2325,13 @@ do
         destroyButton.TextColor3 = WEB.secondaryText
     end)
 
+    local function revealGate()
+        gate.hidden = false
+        if overlay.Parent then overlay.Visible = true end
+    end
     local function setAuthStatus(text, kind)
         if not message.Parent then return end
+        if gate.hidden and kind ~= "info" then revealGate() end
         if text == nil or text == "" then
             message.Visible = false
             messageGap.Visible = false
@@ -2600,6 +2605,7 @@ do
                 return
             end
 
+            revealGate()
             setAuthBusy(true, "Waiting for session...")
             setAuthStatus("Another Logic session is open on this account. Waiting for it to close...", "info")
 
@@ -2654,6 +2660,11 @@ do
     if type(requestFunction) ~= "function" then
         setAuthStatus("This executor does not expose a supported HTTP request function.", "error")
     elseif gate.saved and gate.saved.remember then
+        gate.hidden = true
+        overlay.Visible = false
+        task.delay(6, function()
+            if gate.hidden and not Auth.authorized and not gate.destroyed then revealGate() end
+        end)
         task.defer(attemptLogin, true)
     end
 
