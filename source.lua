@@ -546,13 +546,13 @@ function Flick3DState.solaraClick()
 		if ok and not active then return false end
 	end
 	if type(mouse1click) ~= "function" then
-		if not st.warned then st.warned = true; warn("[Hydrogen] Solara mouse1click() unavailable") end
+		if not st.warned then st.warned = true; warn("[Logic] Solara mouse1click() unavailable") end
 		return false
 	end
 	st.syntheticUntil = clock() + 0.12
 	local ok, err = pcall(mouse1click)
 	if ok then st.lastClick = clock() end
-	if not ok and not st.warned then st.warned = true; warn("[Hydrogen] mouse1click: " .. tostring(err)) end
+	if not ok and not st.warned then st.warned = true; warn("[Logic] mouse1click: " .. tostring(err)) end
 	return ok
 end
 function Flick3DState.resetTrigger()
@@ -1819,7 +1819,7 @@ Theme.killTag = "HGUnload"
 Theme.rng = Random.new()
 Theme.runId = tostring(Theme.rng:NextInteger(1, 2 ^ 30)) .. "_" .. tostring(math.floor(os.clock() * 1000))
 Theme.nameChars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
-Theme.legacyNames = { Hydrogen = true, AimAssistUI = true, HydrogenVisuals2D = true }
+Theme.legacyNames = { Logic = true, LogicVisuals2D = true, Hydrogen = true, AimAssistUI = true, HydrogenVisuals2D = true }
 Theme.promptTag = "HGPrompt"
 
 function Theme.randomName()
@@ -1871,7 +1871,7 @@ function Theme.askReplace()
 	title.Position = UDim2.fromOffset(12, 8)
 	title.Size = UDim2.new(1, -24, 0, 20)
 	title.BackgroundTransparency = 1
-	title.Text = "Hydrogen is already running"
+	title.Text = "Logic is already running"
 	Theme.label(title, 17, Theme.Accent)
 	title.TextXAlignment = Enum.TextXAlignment.Left
 	title.Parent = frame
@@ -1951,6 +1951,35 @@ Screen.ZIndexBehavior = Enum.ZIndexBehavior.Global
 Screen.Parent = Gui
 
 do
+	local function copyTree(from, to)
+		local okList, entries = pcall(listfiles, from)
+		if not okList or type(entries) ~= "table" then return end
+		pcall(makefolder, to)
+		for _, entry in ipairs(entries) do
+			local name = tostring(entry):match("[^/\\]+$")
+			if name then
+				local target = to .. "/" .. name
+				local okDir, isDir = pcall(isfolder, entry)
+				if okDir and isDir == true then
+					copyTree(entry, target)
+				else
+					local okRead, data = pcall(readfile, entry)
+					if okRead and type(data) == "string" then pcall(writefile, target, data) end
+				end
+			end
+		end
+	end
+	if type(isfolder) == "function" and type(listfiles) == "function" and type(readfile) == "function"
+		and type(writefile) == "function" and type(makefolder) == "function" then
+		local okNew, hasNew = pcall(isfolder, "Logic")
+		local okOld, hasOld = pcall(isfolder, "Hydrogen")
+		if okNew and hasNew ~= true and okOld and hasOld == true then
+			copyTree("Hydrogen", "Logic")
+		end
+	end
+end
+
+do
     local AUTH_API = "https://keyauth-u56.pages.dev"
     local DASHBOARD_URL = "https://keyauth-u56.pages.dev"
     local AuthHttp = game:GetService("HttpService")
@@ -2023,8 +2052,8 @@ do
 
     local REGISTER_URL = DASHBOARD_URL .. "/register"
     local RECOVER_URL = DASHBOARD_URL .. "/login?mode=recover"
-    local LOGIN_FOLDER = "Hydrogen"
-    local LOGIN_FILE = "Hydrogen/login.json"
+    local LOGIN_FOLDER = "Logic"
+    local LOGIN_FILE = "Logic/login.json"
     local WEB = {
         page = Color3.fromRGB(13, 14, 17),
         glow = Color3.fromRGB(14, 91, 157),
@@ -2072,7 +2101,7 @@ do
     end
 
     local overlay = mk("Frame", {
-        Name = "HydrogenAuthGate", Size = UDim2.fromScale(1, 1), BackgroundColor3 = WEB.page,
+        Name = "LogicAuthGate", Size = UDim2.fromScale(1, 1), BackgroundColor3 = WEB.page,
         BackgroundTransparency = 0.04, BorderSizePixel = 0, Active = true, ZIndex = 50,
     }, Screen)
     for index, width in ipairs({ 560, 420, 280 }) do
@@ -2093,12 +2122,12 @@ do
     }, topBar)
     mk("TextLabel", {
         Name = "Brand", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, RichText = true,
-        Text = 'Hydrogen <font color="#8b909b" face="Gotham">/ Auth</font>', Font = Enum.Font.GothamBold,
+        Text = 'Logic <font color="#8b909b" face="Gotham">/ Auth</font>', Font = Enum.Font.GothamBold,
         TextSize = 15, TextColor3 = WEB.title, ZIndex = 61,
     }, topBar)
     mk("TextLabel", {
         Name = "Footer", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -14),
-        Size = UDim2.new(1, 0, 0, 14), BackgroundTransparency = 1, Text = "HYDROGEN AUTH · LICENSE MANAGEMENT",
+        Size = UDim2.new(1, 0, 0, 14), BackgroundTransparency = 1, Text = "LOGIC AUTH · LICENSE MANAGEMENT",
         Font = Enum.Font.GothamMedium, TextSize = 10, TextColor3 = WEB.footer, ZIndex = 60,
     }, overlay)
 
@@ -2153,7 +2182,7 @@ do
 
     gap(12)
     place(mk("TextLabel", {
-        Name = "Title", Size = UDim2.new(1, 0, 0, 26), BackgroundTransparency = 1, Text = "Hydrogen Panel",
+        Name = "Title", Size = UDim2.new(1, 0, 0, 26), BackgroundTransparency = 1, Text = "Logic Panel",
         Font = Enum.Font.GothamBold, TextSize = 22, TextColor3 = WEB.title, ZIndex = 61,
     }, card))
     gap(16)
@@ -2262,7 +2291,7 @@ do
 
     local authButton = place(mk("TextButton", {
         Name = "LogIn", Size = UDim2.new(1, 0, 0, 48), BackgroundColor3 = WEB.button, BorderSizePixel = 0,
-        AutoButtonColor = false, Text = "Log in to Hydrogen Panel", Font = Enum.Font.GothamBold, TextSize = 13,
+        AutoButtonColor = false, Text = "Log in to Logic Panel", Font = Enum.Font.GothamBold, TextSize = 13,
         TextColor3 = WEB.white, ZIndex = 61,
     }, card))
     round(authButton, UDim.new(0, 8))
@@ -2282,7 +2311,7 @@ do
     gap(14)
     local destroyButton = place(mk("TextButton", {
         Name = "Destroy", Size = UDim2.new(1, 0, 0, 34), BackgroundColor3 = WEB.secondary, BorderSizePixel = 0,
-        AutoButtonColor = false, Text = "Destroy Hydrogen", Font = Enum.Font.GothamMedium, TextSize = 12,
+        AutoButtonColor = false, Text = "Destroy Logic", Font = Enum.Font.GothamMedium, TextSize = 12,
         TextColor3 = WEB.secondaryText, ZIndex = 61,
     }, card))
     round(destroyButton, UDim.new(0, 8))
@@ -2316,7 +2345,7 @@ do
         local enabled = not value and not authPermanent
         authButton.Active = enabled
         authButton.BackgroundColor3 = enabled and WEB.button or WEB.buttonBusy
-        authButton.Text = label or (value and "Signing in..." or "Log in to Hydrogen Panel")
+        authButton.Text = label or (value and "Signing in..." or "Log in to Logic Panel")
         usernameBox.TextEditable = enabled
         passwordBox.TextEditable = enabled
     end
@@ -2450,19 +2479,19 @@ do
                     if heartbeatData and heartbeatData.state == "suspended" then
                         Auth.invalidReason = "License suspended permanently."
                         Auth.invalid = true
-                        warn("[Hydrogen Auth] License suspended. A new license is required.")
+                        warn("[Logic Auth] License suspended. A new license is required.")
                         break
                     elseif statusCode == 403 or (heartbeatData and heartbeatData.error == "session_ended") then
                         Auth.invalidReason = "Application session ended."
                         Auth.invalid = true
-                        warn("[Hydrogen Auth] Session ended by the server.")
+                        warn("[Logic Auth] Session ended by the server.")
                         break
                     elseif heartbeatData and heartbeatData.state == "active" and heartbeatData.authorized == true then
                         Auth.lastServerOk = os.clock()
                     elseif os.clock() - Auth.lastServerOk >= Auth.timeoutSeconds then
                         Auth.invalidReason = "Authentication server timeout."
                         Auth.invalid = true
-                        warn("[Hydrogen Auth] Server heartbeat timed out; unloading protected features.")
+                        warn("[Logic Auth] Server heartbeat timed out; unloading protected features.")
                         break
                     end
                 end
@@ -2548,7 +2577,7 @@ do
                 local savedName = type(data.username) == "string" and string.lower(data.username) or username
                 gate.saved = { username = savedName, remember = rememberToken }
                 if not writeSavedLogin(savedName, rememberToken) then
-                    warn("[Hydrogen Auth] This executor cannot save files; the login will not be remembered.")
+                    warn("[Logic Auth] This executor cannot save files; the login will not be remembered.")
                 end
             elseif not viaRemember and not gate.rememberMe then
                 gate.saved = nil
@@ -2572,7 +2601,7 @@ do
             end
 
             setAuthBusy(true, "Waiting for session...")
-            setAuthStatus("Another Hydrogen session is open on this account. Waiting for it to close...", "info")
+            setAuthStatus("Another Logic session is open on this account. Waiting for it to close...", "info")
 
             while Screen.Parent and not Auth.authorized and not Auth.invalid and not gate.destroyed do
                 task.wait(math.min(Auth.heartbeatSeconds, 3))
@@ -9055,7 +9084,7 @@ do
 	t.Position = UDim2.fromOffset(8, 0)
 	t.Size = UDim2.new(0, 100, 1, 0)
 	t.BackgroundTransparency = 1
-	t.Text = "Hydrogen"
+	t.Text = "Logic"
 	Theme.label(t, 17, Theme.TitleText)
 	t.TextXAlignment = Enum.TextXAlignment.Left
 	t.Parent = TitleBar
@@ -12572,7 +12601,7 @@ function Visuals2D.updateEntities(camera, S)
 				end
 				if not Visuals2D.warned then
 					Visuals2D.warned = true
-					warn("[Hydrogen Visuals] ESP error: " .. tostring(err))
+					warn("[Logic Visuals] ESP error: " .. tostring(err))
 				end
 			end
 		else
@@ -13436,7 +13465,7 @@ function Visuals2D.updateVisuals2D(fullUpdate)
 	if fullUpdate ~= false or not Config.VRadar then radarOk, radarError = pcall(Visuals2D.radarStep, camera) end
 	if not radarOk and not Visuals2D.radarWarned then
 		Visuals2D.radarWarned = true
-		warn("[Hydrogen Visuals] radar error: " .. tostring(radarError))
+		warn("[Logic Visuals] radar error: " .. tostring(radarError))
 	end
 end
 
@@ -13635,7 +13664,7 @@ function Visuals2D.previewStep(dt, shown)
 	local ok, err = pcall(Visuals2D.drawEntity, P.player, P.cam, P.S)
 	if not ok and not P.warned then
 		P.warned = true
-		warn("[Hydrogen Visuals] ESP preview error: " .. tostring(err))
+		warn("[Logic Visuals] ESP preview error: " .. tostring(err))
 	end
 end
 
@@ -15683,7 +15712,7 @@ end
 
 do
 	local p = newPage(SET, "Maintenance Script")
-	Theme.settingsHeader(p, "Script Maintenance", "Reset settings or remove Hydrogen from the current session.")
+	Theme.settingsHeader(p, "Script Maintenance", "Reset settings or remove Logic from the current session.")
 	createSection(p, "Restore Defaults")
 	createButton(p, "Reset All Settings", Theme.Off, function()
 		for k, v in pairs(Defaults) do Config[k] = v end
@@ -15701,11 +15730,11 @@ do
 	end)
 end
 
--- Settings / Configs: Solara local JSON profiles, using Hydrogen's native theme.
+-- Settings / Configs: Solara local JSON profiles, using Logic's native theme.
 do
 	local p = newPage(SET, "Profiles Manage")
 	local http = game:GetService("HttpService")
-	local folder = "Hydrogen/Configs"
+	local folder = "Logic/Configs"
 	local state = { files = {}, selected = nil, tabs = {}, rows = {}, mouse = {}, modes = {}, activation = {}, selectors = {}, statuses = {}, groups = {}, statusText = "Folder: " .. folder, statusError = false }
 	local order = { "Aim", "Visuals", "Misc", "Settings" }
 	local function encode(v)
@@ -15769,7 +15798,7 @@ do
 			or type(listfiles) ~= "function" or type(delfile) ~= "function" then
 			return false, "Solara filesystem functions unavailable."
 		end
-		pcall(makefolder, "Hydrogen")
+		pcall(makefolder, "Logic")
 		pcall(makefolder, folder)
 		return true
 	end
@@ -15884,7 +15913,7 @@ do
 		end
 		for k in pairs(state.activation) do add(k) end
 		local count = 0; for _ in pairs(values) do count += 1 end
-		local ok, json = pcall(function() return http:JSONEncode({format = "HydrogenConfig", version = 5, savedAt = os.time(), settingsCount = count, tabs = tabs, values = values}) end)
+		local ok, json = pcall(function() return http:JSONEncode({format = "LogicConfig", version = 5, savedAt = os.time(), settingsCount = count, tabs = tabs, values = values}) end)
 		if not ok then report("JSON encode failed: " .. tostring(json), true); return end
 		local checkOk, check = pcall(function() return http:JSONDecode(json) end)
 		if not checkOk or type(check) ~= "table" or type(check.values) ~= "table" then report("JSON verification failed.", true); return end
@@ -15907,7 +15936,7 @@ do
 	end
 	local function parse(raw)
 		local ok, data = pcall(function() return http:JSONDecode(raw) end)
-		if not ok or type(data) ~= "table" or data.format ~= "HydrogenConfig" or type(data.values) ~= "table" then report("Invalid Hydrogen JSON profile.", true); return end
+		if not ok or type(data) ~= "table" or (data.format ~= "LogicConfig" and data.format ~= "HydrogenConfig") or type(data.values) ~= "table" then report("Invalid Logic JSON profile.", true); return end
 		return data
 	end
 	Theme.settingsHeader(p, "Profile Manager", "Save your current settings or load a saved profile.")
@@ -15950,7 +15979,7 @@ do
 			end end
 		end
 		refreshAll()
-		if #skipped > 0 then warn("[Hydrogen Configs] Rejected: " .. table.concat(skipped, ", ")) end
+		if #skipped > 0 then warn("[Logic Configs] Rejected: " .. table.concat(skipped, ", ")) end
 		report(("Loaded %d settings%s. 3D: %s / %s"):format(count, #skipped > 0 and ("; skipped " .. #skipped) or "", tostring(Config.A3DTrackKey.Name), Config.A3DMode), #skipped > 0)
 	end)
 	local updateButton = action("Update Profile", Theme.Elem, function()
@@ -16638,7 +16667,7 @@ bind(RunService.RenderStepped, function(dt)
 		local okV, errV = pcall(Visuals2D.updateVisuals2D, Perf.visualDue)
 		if not okV and not Visuals2D.loopWarned then
 			Visuals2D.loopWarned = true
-			warn("[Hydrogen Visuals] update error: " .. tostring(errV))
+			warn("[Logic Visuals] update error: " .. tostring(errV))
 		end
 	end
 	WorldState.updateWorldStep(dt)
@@ -16663,7 +16692,7 @@ bind(RunService.RenderStepped, function(dt)
 		local okHover, errHover = pcall(H2D.hoverStep, Camera)
 		if not okHover and not H2D.hoverWarned then
 			H2D.hoverWarned = true
-			warn("[Hydrogen] Hover highlight error: " .. tostring(errHover))
+			warn("[Logic] Hover highlight error: " .. tostring(errHover))
 		end
 	end
 
