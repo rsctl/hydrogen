@@ -8,6 +8,21 @@ local TweenService = game:GetService("TweenService")
 local LocalPlayer = Players.LocalPlayer
 local Mouse = LocalPlayer:GetMouse()
 
+-- Hydrogen Auth client state. Authentication is completed before feature
+-- initialization; the access token remains memory-only.
+local Auth = {
+    authorized = false,
+    invalid = false,
+    invalidReason = nil,
+    token = nil,
+    heartbeatSeconds = 15,
+    timeoutSeconds = 45,
+    lastServerOk = 0,
+    heartbeatRunning = false,
+    logoutSent = false,
+}
+local authRequest
+
 local Gui = Game.CoreGui
 local clock = os.clock
 local sqrt = math.sqrt
@@ -648,6 +663,7 @@ local function cleanupMovement()
 end
 
 local function setupCharacter(newCharacter)
+	if not Auth.authorized then return end
 	setupId += 1
 	local currentSetupId = setupId
 
@@ -1904,8 +1920,335 @@ Screen.DisplayOrder = 100
 Screen.ZIndexBehavior = Enum.ZIndexBehavior.Global
 Screen.Parent = Gui
 
+-- Integrated Hydrogen Auth gate. The web panel issues a short-lived,
+-- single-use application code; permanent license keys/passwords never enter Lua.
+do
+    local AUTH_API = "https://hydrogen-auth.resectile.workers.dev"
+    local DASHBOARD_URL = "https://keyauth-u56.pages.dev/dashboard"
+    local AuthHttp = game:GetService("HttpService")
+
+    local requestFunction
+    if type(request) == "function" then
+        requestFunction = request
+    elseif type(http_request) == "function" then
+        requestFunction = http_request
+    elseif type(httpRequest) == "function" then
+        requestFunction = httpRequest
+    end
+
+    authRequest = function(path, method, payload, bearer)
+        if type(requestFunction) ~= "function" then
+            return nil, nil, "Solara request() is unavailable"
+        end
+        local headers = { ["Accept"] = "application/json" }
+        if payload ~= nil then headers["Content-Type"] = "application/json" end
+        if bearer then headers["Authorization"] = "Bearer " .. bearer end
+        local options = { Url = AUTH_API .. path, Method = method or "POST", Headers = headers }
+        if payload ~= nil then options.Body = AuthHttp:JSONEncode(payload) end
+
+        local ok, response = pcall(requestFunction, options)
+        if not ok then return nil, nil, tostring(response) end
+        if type(response) ~= "table" or type(response.Body) ~= "string" then
+            return nil, tonumber(response and response.StatusCode), "Invalid HTTP response"
+        end
+        local decodedOk, decoded = pcall(function()
+            return AuthHttp:JSONDecode(response.Body)
+        end)
+        if not decodedOk or type(decoded) ~= "table" then
+            return nil, tonumber(response.StatusCode), "Invalid server response"
+        end
+        return decoded, tonumber(response.StatusCode) or 0, nil
+    end
+
+    local overlay = Instance.new("Frame")
+    overlay.Name = "HydrogenAuthGate"
+    overlay.Size = UDim2.fromScale(1, 1)
+    overlay.BackgroundColor3 = Color3.fromRGB(8, 11, 17)
+    overlay.BackgroundTransparency = 0.18
+    overlay.BorderSizePixel = 0
+    overlay.ZIndex = 50
+    overlay.Parent = Screen
+
+    local card = Instance.new("Frame")
+    card.Name = "AuthCard"
+    card.AnchorPoint = Vector2.new(0.5, 0.5)
+    card.Position = UDim2.fromScale(0.5, 0.5)
+    card.Size = UDim2.fromOffset(390, 252)
+    card.BackgroundColor3 = Theme.Window
+    card.BorderSizePixel = 0
+    card.ZIndex = 51
+    card.Parent = overlay
+    Instance.new("UICorner", card).CornerRadius = UDim.new(0, 8)
+    Theme.border(card, Theme.Accent, 1)
+
+    local function authLabel(name, text, position, size, textSize, color)
+        local label = Instance.new("TextLabel")
+        label.Name = name
+        label.Position = position
+        label.Size = size
+        label.BackgroundTransparency = 1
+        label.Text = text
+        label.TextWrapped = true
+        label.TextXAlignment = Enum.TextXAlignment.Left
+        label.TextYAlignment = Enum.TextYAlignment.Center
+        label.ZIndex = 52
+        Theme.label(label, textSize, color)
+        label.Parent = card
+        return label
+    end
+
+    authLabel("Title", "HYDROGEN AUTH", UDim2.fromOffset(20, 16),
+        UDim2.new(1, -40, 0, 26), 19, Theme.Accent)
+    authLabel("Subtitle", "Sign in with a temporary application code", UDim2.fromOffset(20, 44),
+        UDim2.new(1, -40, 0, 20), 13, Theme.Sub)
+    authLabel("Instructions",
+        "Open your web dashboard, sign in, then generate a one-time code from Application Access. The code expires after 2 minutes.",
+        UDim2.fromOffset(20, 72), UDim2.new(1, -40, 0, 42), 13, Theme.Text)
+
+    local codeBox = Instance.new("TextBox")
+    codeBox.Name = "AccessCode"
+    codeBox.Position = UDim2.fromOffset(20, 124)
+    codeBox.Size = UDim2.new(1, -40, 0, 34)
+    codeBox.BackgroundColor3 = Theme.Elem
+    codeBox.BorderSizePixel = 0
+    codeBox.ClearTextOnFocus = false
+    codeBox.PlaceholderText = "Paste your 64-character access code"
+    codeBox.PlaceholderColor3 = Theme.Sub
+    codeBox.Text = ""
+    codeBox.TextXAlignment = Enum.TextXAlignment.Left
+    codeBox.ZIndex = 52
+    Theme.label(codeBox, 14, Theme.Text)
+    codeBox.Parent = card
+    Instance.new("UICorner", codeBox).CornerRadius = UDim.new(0, 5)
+    Theme.border(codeBox, Theme.Border)
+    local codePadding = Instance.new("UIPadding")
+    codePadding.PaddingLeft = UDim.new(0, 9)
+    codePadding.PaddingRight = UDim.new(0, 9)
+    codePadding.Parent = codeBox
+
+    local authButton = Instance.new("TextButton")
+    authButton.Name = "Authenticate"
+    authButton.Position = UDim2.fromOffset(20, 168)
+    authButton.Size = UDim2.new(1, -40, 0, 30)
+    authButton.BackgroundColor3 = Theme.Accent
+    authButton.BorderSizePixel = 0
+    authButton.AutoButtonColor = true
+    authButton.Text = "AUTHENTICATE"
+    authButton.ZIndex = 52
+    Theme.label(authButton, 14, Color3.new(1, 1, 1))
+    authButton.Parent = card
+    Instance.new("UICorner", authButton).CornerRadius = UDim.new(0, 5)
+
+    local authStatus = authLabel("Status", "Waiting for access code...",
+        UDim2.fromOffset(20, 204), UDim2.new(1, -40, 0, 18), 12, Theme.Sub)
+
+    local dashboardButton = Instance.new("TextButton")
+    dashboardButton.Name = "DashboardLink"
+    dashboardButton.Position = UDim2.fromOffset(20, 226)
+    dashboardButton.Size = UDim2.new(1, -40, 0, 16)
+    dashboardButton.BackgroundTransparency = 1
+    dashboardButton.BorderSizePixel = 0
+    dashboardButton.Text = "COPY DASHBOARD URL"
+    dashboardButton.TextXAlignment = Enum.TextXAlignment.Left
+    dashboardButton.ZIndex = 52
+    Theme.label(dashboardButton, 11, Theme.Accent)
+    dashboardButton.Parent = card
+
+    local authBusy = false
+    local authPermanent = false
+    local function setAuthStatus(message, color)
+        if authStatus and authStatus.Parent then
+            authStatus.Text = tostring(message)
+            authStatus.TextColor3 = color or Theme.Sub
+        end
+    end
+    local function setAuthBusy(value)
+        authBusy = value
+        authButton.Active = not value and not authPermanent
+        authButton.AutoButtonColor = not value and not authPermanent
+        authButton.Text = value and "PLEASE WAIT..." or "AUTHENTICATE"
+        codeBox.TextEditable = not value and not authPermanent
+    end
+    local function permanentAuthFailure(message)
+        authPermanent = true
+        Auth.token = nil
+        setAuthBusy(false)
+        codeBox.TextEditable = false
+        authButton.Active = false
+        authButton.AutoButtonColor = false
+        authButton.Text = "ACCESS BLOCKED"
+        setAuthStatus(message, Color3.fromRGB(255, 105, 105))
+    end
+
+    local function beginAuthorizedSession(token, data)
+        Auth.token = token
+        Auth.heartbeatSeconds = math.clamp(tonumber(data.heartbeat_seconds) or 15, 5, 60)
+        Auth.timeoutSeconds = math.clamp(tonumber(data.timeout_seconds) or 45, 20, 180)
+        Auth.lastServerOk = os.clock()
+        Auth.authorized = true
+        if overlay and overlay.Parent then overlay:Destroy() end
+
+        if not Auth.heartbeatRunning then
+            Auth.heartbeatRunning = true
+            task.spawn(function()
+                while Auth.authorized and not Auth.invalid and Screen.Parent do
+                    task.wait(Auth.heartbeatSeconds)
+                    if not Auth.authorized or Auth.invalid or not Screen.Parent then break end
+                    local heartbeatData, statusCode = authRequest(
+                        "/api/v1/client/heartbeat", "POST", nil, Auth.token
+                    )
+                    if heartbeatData and heartbeatData.state == "suspended" then
+                        Auth.invalidReason = "License suspended permanently."
+                        Auth.invalid = true
+                        warn("[Hydrogen Auth] License suspended. A new license is required.")
+                        break
+                    elseif statusCode == 403 or (heartbeatData and heartbeatData.error == "session_ended") then
+                        Auth.invalidReason = "Application session ended."
+                        Auth.invalid = true
+                        warn("[Hydrogen Auth] Session ended by the server.")
+                        break
+                    elseif heartbeatData and heartbeatData.state == "active" and heartbeatData.authorized == true then
+                        Auth.lastServerOk = os.clock()
+                    elseif os.clock() - Auth.lastServerOk >= Auth.timeoutSeconds then
+                        Auth.invalidReason = "Authentication server timeout."
+                        Auth.invalid = true
+                        warn("[Hydrogen Auth] Server heartbeat timed out; unloading protected features.")
+                        break
+                    end
+                end
+                Auth.heartbeatRunning = false
+            end)
+        end
+    end
+
+    dashboardButton.MouseButton1Click:Connect(function()
+        if type(setclipboard) == "function" then
+            local ok = pcall(setclipboard, DASHBOARD_URL)
+            setAuthStatus(ok and "Dashboard URL copied to clipboard." or DASHBOARD_URL)
+        else
+            setAuthStatus("Open: " .. DASHBOARD_URL)
+        end
+    end)
+
+    authButton.MouseButton1Click:Connect(function()
+        if authBusy or authPermanent then return end
+        local code = string.lower((codeBox.Text or ""):gsub("%s+", ""))
+        if #code ~= 64 or not code:match("^[a-f0-9]+$") then
+            setAuthStatus("Invalid code format. Paste the 64-character code from your dashboard.",
+                Color3.fromRGB(245, 174, 118))
+            return
+        end
+        setAuthBusy(true)
+        setAuthStatus("Contacting Hydrogen Auth...", Theme.Sub)
+        task.spawn(function()
+            local data, statusCode, requestError = authRequest(
+                "/api/v1/client/login", "POST", { code = code }, nil
+            )
+            if not data then
+                setAuthBusy(false)
+                setAuthStatus("Connection error: " .. tostring(requestError or statusCode or "unknown"),
+                    Color3.fromRGB(245, 174, 118))
+                return
+            end
+            if data.error then
+                setAuthBusy(false)
+                if data.error == "rate_limited" then
+                    setAuthStatus("Too many attempts. Wait before trying again.", Color3.fromRGB(245, 174, 118))
+                elseif data.error == "code_expired_or_access_denied" then
+                    setAuthStatus("Code invalid or expired. Generate a new code in your dashboard.",
+                        Color3.fromRGB(245, 174, 118))
+                else
+                    setAuthStatus("Authentication failed: " .. tostring(data.error),
+                        Color3.fromRGB(255, 105, 105))
+                end
+                return
+            end
+            if type(data.token) ~= "string" or #data.token ~= 64 or not data.token:match("^[a-f0-9]+$") then
+                setAuthBusy(false)
+                setAuthStatus("The server returned an invalid session token.", Color3.fromRGB(255, 105, 105))
+                return
+            end
+
+            Auth.token = data.token
+            Auth.heartbeatSeconds = math.clamp(tonumber(data.heartbeat_seconds) or 15, 5, 60)
+            Auth.timeoutSeconds = math.clamp(tonumber(data.timeout_seconds) or 45, 20, 180)
+            Auth.lastServerOk = os.clock()
+
+            if data.state == "active" and data.authorized == true then
+                beginAuthorizedSession(data.token, data)
+                return
+            elseif data.state ~= "conflict_pending" then
+                Auth.token = nil
+                setAuthBusy(false)
+                setAuthStatus("The server did not authorize this session.", Color3.fromRGB(255, 105, 105))
+                return
+            end
+
+            setAuthStatus("Another application session is active. Waiting for it to close...",
+                Color3.fromRGB(245, 174, 118))
+            authButton.Text = "WAITING FOR SESSION"
+            codeBox.TextEditable = false
+
+            while Screen.Parent and not Auth.authorized and not Auth.invalid do
+                task.wait(Auth.heartbeatSeconds)
+                if not Screen.Parent then break end
+                local heartbeatData, heartbeatStatus = authRequest(
+                    "/api/v1/client/heartbeat", "POST", nil, Auth.token
+                )
+                if heartbeatData and heartbeatData.state == "active" and heartbeatData.authorized == true then
+                    Auth.lastServerOk = os.clock()
+                    beginAuthorizedSession(Auth.token, {
+                        heartbeat_seconds = Auth.heartbeatSeconds,
+                        timeout_seconds = Auth.timeoutSeconds,
+                    })
+                    return
+                elseif heartbeatData and heartbeatData.state == "suspended" then
+                    permanentAuthFailure("LICENSE SUSPENDED. This license cannot be restored. A new license is required.")
+                    return
+                elseif heartbeatStatus == 403 or (heartbeatData and heartbeatData.error == "session_ended") then
+                    Auth.token = nil
+                    setAuthBusy(false)
+                    setAuthStatus("Session ended. Generate a fresh code from your dashboard.",
+                        Color3.fromRGB(245, 174, 118))
+                    return
+                elseif not heartbeatData and os.clock() - Auth.lastServerOk >= Auth.timeoutSeconds then
+                    Auth.token = nil
+                    setAuthBusy(false)
+                    setAuthStatus("Server connection timed out. Check your connection and try again.",
+                        Color3.fromRGB(245, 174, 118))
+                    return
+                else
+                    if heartbeatData and heartbeatData.state == "conflict_pending" and heartbeatData.authorized == false then
+                        Auth.lastServerOk = os.clock()
+                    elseif os.clock() - Auth.lastServerOk >= Auth.timeoutSeconds then
+                        Auth.token = nil
+                        setAuthBusy(false)
+                        setAuthStatus("Server connection timed out. Check your connection and try again.",
+                            Color3.fromRGB(245, 174, 118))
+                        return
+                    end
+                    setAuthStatus("Another session is still active. Waiting for server authorization...",
+                        Color3.fromRGB(245, 174, 118))
+                end
+            end
+        end)
+    end)
+
+    if type(requestFunction) ~= "function" then
+        setAuthStatus("Solara HTTP request() is required for Hydrogen Auth.", Color3.fromRGB(255, 105, 105))
+    end
+
+    while not Auth.authorized and Screen.Parent do
+        task.wait(0.1)
+    end
+    if not Auth.authorized then return end
+    if LocalPlayer.Character then
+        task.spawn(setupCharacter, LocalPlayer.Character)
+    end
+end
+
 task.spawn(function()
-	while Screen.Parent do
+    while Screen.Parent do
 		Screen.Name = Theme.randomName()
 		local overlay = Theme.overlayRef
 		if overlay and overlay.Parent then overlay.Name = Theme.randomName() end
@@ -14793,6 +15136,15 @@ local IsDestroyed = false
 local function selfDestruct()
 	if IsDestroyed then return end
 	IsDestroyed = true
+	Auth.authorized = false
+	if Auth.token and not Auth.logoutSent and authRequest then
+		Auth.logoutSent = true
+		local token = Auth.token
+		Auth.token = nil
+		task.spawn(function()
+			pcall(authRequest, "/api/v1/client/logout", "POST", nil, token)
+		end)
+	end
 	if Theme.cursorRestore then pcall(Theme.cursorRestore) end
 
 	for _, c in ipairs(Connections) do
@@ -15526,6 +15878,7 @@ local function pointerOverWindow()
 end
 
 bind(UserInputService.InputChanged, function(input)
+	if not Auth.authorized or Auth.invalid then return end
 	local t = input.UserInputType
 	if t == Enum.UserInputType.MouseMovement and Theme.cursorStep then Theme.cursorStep() end
 	if Theme.descAt then
@@ -15568,6 +15921,7 @@ bind(UserInputService.InputChanged, function(input)
 end)
 
 bind(UserInputService.InputEnded, function(input)
+	if not Auth.authorized or Auth.invalid then return end
 	local t = input.UserInputType
 
 	local ds = DragSlider
@@ -15620,6 +15974,7 @@ bind(UserInputService.InputEnded, function(input)
 end)
 
 bind(UserInputService.InputBegan, function(input, gameProcessed)
+	if not Auth.authorized or Auth.invalid then return end
 	if Flick3DState.syntheticInput(input) then return end
 
 	local inputType = input.UserInputType
@@ -15776,6 +16131,11 @@ local function updateStatus()
 end
 
 bind(RunService.RenderStepped, function(dt)
+	if Auth.invalid then
+		selfDestruct()
+		return
+	end
+	if not Auth.authorized then return end
 	FrameId += 1
 	Camera = workspace.CurrentCamera
 
