@@ -1920,7 +1920,7 @@ Screen.Parent = Gui
 
 do
     local AUTH_API = "https://keyauth-u56.pages.dev"
-    local DASHBOARD_URL = "https://keyauth-u56.pages.dev/dashboard"
+    local DASHBOARD_URL = "https://keyauth-u56.pages.dev"
     local AuthHttp = game:GetService("HttpService")
 
     local requestFunction
@@ -2002,7 +2002,7 @@ do
     gateWindow.Name = "Window"
     gateWindow.AnchorPoint = Vector2.new(0.5, 0.5)
     gateWindow.Position = UDim2.fromScale(0.5, 0.5)
-    gateWindow.Size = UDim2.fromOffset(380, 228)
+    gateWindow.Size = UDim2.fromOffset(380, 252)
     gateWindow.BackgroundColor3 = Theme.Window
     gateWindow.BorderSizePixel = 0
     gateWindow.Active = true
@@ -2054,7 +2054,7 @@ do
     gatePill.Size = UDim2.fromOffset(84, 16)
     gatePill.BackgroundColor3 = Theme.Elem
     gatePill.BorderSizePixel = 0
-    gatePill.Text = "Key System"
+    gatePill.Text = "Login"
     gatePill.ZIndex = 52
     Theme.label(gatePill, 14, Theme.Sub)
     Theme.border(gatePill, Theme.Border)
@@ -2128,14 +2128,14 @@ do
         return button
     end
 
-    gateSection("Access Code", 0)
+    gateSection("Account", 0)
 
     local gateHelp = Instance.new("TextLabel")
     gateHelp.Name = "Instructions"
     gateHelp.Position = UDim2.fromOffset(0, 22)
-    gateHelp.Size = UDim2.new(1, 0, 0, 34)
+    gateHelp.Size = UDim2.new(1, 0, 0, 30)
     gateHelp.BackgroundTransparency = 1
-    gateHelp.Text = "Sign in to your web dashboard and generate an app login code. Paste it below. It works once and expires in 2 minutes."
+    gateHelp.Text = "Log in with the username and password of your account on the Hydrogen website."
     gateHelp.TextWrapped = true
     gateHelp.ZIndex = 53
     Theme.label(gateHelp, 14, Theme.Sub)
@@ -2143,38 +2143,74 @@ do
     gateHelp.TextYAlignment = Enum.TextYAlignment.Top
     gateHelp.Parent = gateContent
 
-    local codeBox = Instance.new("TextBox")
-    codeBox.Name = "AccessCode"
-    codeBox.Position = UDim2.fromOffset(0, 60)
-    codeBox.Size = UDim2.new(1, 0, 0, 22)
-    codeBox.BackgroundColor3 = Theme.Elem
-    codeBox.BorderSizePixel = 0
-    codeBox.ClearTextOnFocus = false
-    codeBox.PlaceholderText = "Paste your 64-character access code"
-    codeBox.PlaceholderColor3 = Theme.Sub
-    codeBox.Text = ""
-    codeBox.TextXAlignment = Enum.TextXAlignment.Left
-    codeBox.TextTruncate = Enum.TextTruncate.AtEnd
-    codeBox.ZIndex = 53
-    Theme.label(codeBox, 14, Theme.Text)
-    codeBox.Parent = gateContent
-    Instance.new("UICorner", codeBox).CornerRadius = UDim.new(0, 5)
-    local codeStroke = Theme.border(codeBox, Theme.Border)
-    codeBox.Focused:Connect(function() codeStroke.Color = Theme.Accent end)
-    codeBox.FocusLost:Connect(function() codeStroke.Color = Theme.Border end)
-    local codePadding = Instance.new("UIPadding")
-    codePadding.PaddingLeft = UDim.new(0, 8)
-    codePadding.PaddingRight = UDim.new(0, 8)
-    codePadding.Parent = codeBox
+    local function gateField(name, placeholder, y, secret)
+        local holder = Instance.new("Frame")
+        holder.Name = name
+        holder.Position = UDim2.fromOffset(0, y)
+        holder.Size = UDim2.new(1, 0, 0, 22)
+        holder.BackgroundColor3 = Theme.Elem
+        holder.BorderSizePixel = 0
+        holder.ZIndex = 53
+        holder.Parent = gateContent
+        Instance.new("UICorner", holder).CornerRadius = UDim.new(0, 5)
+        local stroke = Theme.border(holder, Theme.Border)
+        local box = Instance.new("TextBox")
+        box.Name = "Input"
+        box.Position = UDim2.fromOffset(8, 0)
+        box.Size = UDim2.new(1, -16, 1, 0)
+        box.BackgroundTransparency = 1
+        box.BorderSizePixel = 0
+        box.ClearTextOnFocus = false
+        box.Text = ""
+        box.TextXAlignment = Enum.TextXAlignment.Left
+        box.TextTruncate = Enum.TextTruncate.AtEnd
+        box.ZIndex = 55
+        Theme.label(box, 14, Theme.Text)
+        box.PlaceholderText = placeholder
+        box.PlaceholderColor3 = Theme.Sub
+        box.Parent = holder
+        if secret then
+            box.TextTransparency = 1
+            box.TextStrokeTransparency = 1
+            box.PlaceholderText = ""
+            local mask = Instance.new("TextLabel")
+            mask.Name = "Mask"
+            mask.Position = box.Position
+            mask.Size = box.Size
+            mask.BackgroundTransparency = 1
+            mask.ZIndex = 54
+            Theme.label(mask, 14, Theme.Sub)
+            mask.TextXAlignment = Enum.TextXAlignment.Left
+            mask.TextTruncate = Enum.TextTruncate.AtEnd
+            mask.Text = placeholder
+            mask.Parent = holder
+            box:GetPropertyChangedSignal("Text"):Connect(function()
+                local count = utf8.len(box.Text) or #box.Text
+                if count == 0 then
+                    mask.Text = placeholder
+                    mask.TextColor3 = Theme.Sub
+                else
+                    mask.Text = string.rep("•", math.min(count, 64))
+                    mask.TextColor3 = Theme.Text
+                end
+            end)
+        end
+        box.Focused:Connect(function() stroke.Color = Theme.Accent end)
+        box.FocusLost:Connect(function() stroke.Color = Theme.Border end)
+        return box
+    end
 
-    local authButton = gateButton("Authenticate", "Authenticate",
-        UDim2.fromOffset(0, 88), UDim2.new(0.5, -3, 0, 20), Theme.Accent)
-    local dashboardButton = gateButton("DashboardLink", "Copy Dashboard URL",
-        UDim2.new(0.5, 3, 0, 88), UDim2.new(0.5, -3, 0, 20))
+    local usernameBox = gateField("Username", "Username", 56, false)
+    local passwordBox = gateField("Password", "Password", 84, true)
 
-    gateSection("End Session", 116)
+    local authButton = gateButton("LogIn", "Log In",
+        UDim2.fromOffset(0, 112), UDim2.new(0.5, -3, 0, 20), Theme.Accent)
+    local dashboardButton = gateButton("WebsiteLink", "Copy Website URL",
+        UDim2.new(0.5, 3, 0, 112), UDim2.new(0.5, -3, 0, 20))
+
+    gateSection("End Session", 140)
     local destroyButton = gateButton("Destroy", "Destroy Hydrogen",
-        UDim2.fromOffset(0, 138), UDim2.new(1, 0, 0, 20), Theme.Off)
+        UDim2.fromOffset(0, 162), UDim2.new(1, 0, 0, 20), Theme.Off)
 
     local authStatus = Instance.new("TextLabel")
     authStatus.Name = "Status"
@@ -2182,7 +2218,7 @@ do
     authStatus.Size = UDim2.new(1, 0, 0, 20)
     authStatus.BackgroundColor3 = Theme.Panel
     authStatus.BorderSizePixel = 0
-    authStatus.Text = "  Waiting for access code..."
+    authStatus.Text = "  Enter your website account to continue."
     authStatus.ZIndex = 53
     Theme.label(authStatus, 12, Theme.Sub)
     authStatus.TextXAlignment = Enum.TextXAlignment.Left
@@ -2253,14 +2289,16 @@ do
         authBusy = value
         authButton.Active = not value and not authPermanent
         authButton.AutoButtonColor = not value and not authPermanent
-        authButton.Text = value and "Please Wait..." or "Authenticate"
-        codeBox.TextEditable = not value and not authPermanent
+        authButton.Text = value and "Please Wait..." or "Log In"
+        usernameBox.TextEditable = not value and not authPermanent
+        passwordBox.TextEditable = not value and not authPermanent
     end
     local function permanentAuthFailure(message)
         authPermanent = true
         Auth.token = nil
         setAuthBusy(false)
-        codeBox.TextEditable = false
+        usernameBox.TextEditable = false
+        passwordBox.TextEditable = false
         authButton.Active = false
         authButton.AutoButtonColor = false
         authButton.Text = "Access Blocked"
@@ -2316,13 +2354,13 @@ do
     dashboardButton.MouseButton1Click:Connect(function()
         if type(setclipboard) == "function" then
             local ok = pcall(setclipboard, DASHBOARD_URL)
-            setAuthStatus(ok and "Dashboard URL copied to clipboard." or DASHBOARD_URL)
+            setAuthStatus(ok and "Website URL copied to clipboard." or DASHBOARD_URL)
         else
             setAuthStatus("Open: " .. DASHBOARD_URL)
         end
     end)
 
-    authButton.MouseButton1Click:Connect(function()
+    local function attemptLogin()
         if authBusy or authPermanent then return end
         local deviceHwid = getDeviceHwid()
         if not deviceHwid then
@@ -2330,17 +2368,21 @@ do
                 Color3.fromRGB(255, 105, 105))
             return
         end
-        local code = string.lower((codeBox.Text or ""):gsub("%s+", ""))
-        if #code ~= 64 or not code:match("^[a-f0-9]+$") then
-            setAuthStatus("Invalid code format. Paste the 64-character code from your dashboard.",
-                Color3.fromRGB(245, 174, 118))
+        local username = string.lower((usernameBox.Text or ""):gsub("%s+", ""))
+        local password = passwordBox.Text or ""
+        if #username < 3 or #username > 24 or not username:match("^[%w_]+$") then
+            setAuthStatus("Enter the username of your website account.", Color3.fromRGB(245, 174, 118))
+            return
+        end
+        if #password < 6 or #password > 128 then
+            setAuthStatus("Enter your account password.", Color3.fromRGB(245, 174, 118))
             return
         end
         setAuthBusy(true)
         setAuthStatus("Contacting Hydrogen Auth...", Theme.Sub)
         task.spawn(function()
             local data, statusCode, requestError = authRequest(
-                "/api/v1/client/login", "POST", { code = code, hwid = deviceHwid }, nil
+                "/api/v1/client/login", "POST", { username = username, password = password, hwid = deviceHwid }, nil
             )
             if gateDestroyed or not Screen.Parent then
                 if data and type(data.token) == "string" then sendGateLogout(data.token) end
@@ -2356,11 +2398,20 @@ do
                 setAuthBusy(false)
                 if data.error == "rate_limited" then
                     setAuthStatus("Too many attempts. Wait before trying again.", Color3.fromRGB(245, 174, 118))
-                elseif data.error == "code_expired_or_access_denied" then
-                    setAuthStatus("Code invalid or expired. Generate a new code in your dashboard.",
+                elseif data.error == "invalid_credentials" then
+                    setAuthStatus("Incorrect username or password.", Color3.fromRGB(245, 174, 118))
+                elseif data.error == "no_active_license" then
+                    setAuthStatus("This account has no active license. Redeem a key on the website.",
+                        Color3.fromRGB(245, 174, 118))
+                elseif data.error == "account_suspended" then
+                    setAuthStatus("This account is suspended"
+                        .. (type(data.reason) == "string" and (": " .. data.reason) or ".")
+                        .. " Contact the administrator.", Color3.fromRGB(255, 105, 105))
+                elseif data.error == "session_limit" then
+                    setAuthStatus("Two sessions are already open on this account. Close them on the website.",
                         Color3.fromRGB(245, 174, 118))
                 elseif data.error == "hwid_mismatch" then
-                    setAuthStatus("This license is linked to another device. Sign in to your web dashboard and reset HWID.",
+                    setAuthStatus("This account is linked to another device. Reset HWID from your account on the website.",
                         Color3.fromRGB(245, 174, 118))
                 elseif data.error == "hwid_required" then
                     setAuthStatus("The server requires a valid device identifier. Check executor compatibility.",
@@ -2377,6 +2428,8 @@ do
                 return
             end
 
+            passwordBox.Text = ""
+            password = nil
             Auth.token = data.token
             Auth.heartbeatSeconds = math.clamp(tonumber(data.heartbeat_seconds) or 15, 5, 60)
             Auth.timeoutSeconds = math.clamp(tonumber(data.timeout_seconds) or 45, 20, 180)
@@ -2395,7 +2448,8 @@ do
             setAuthStatus("Another application session is active. Waiting for it to close...",
                 Color3.fromRGB(245, 174, 118))
             authButton.Text = "Waiting for Session"
-            codeBox.TextEditable = false
+            usernameBox.TextEditable = false
+            passwordBox.TextEditable = false
 
             while Screen.Parent and not Auth.authorized and not Auth.invalid do
                 task.wait(Auth.heartbeatSeconds)
@@ -2411,12 +2465,12 @@ do
                     })
                     return
                 elseif heartbeatData and heartbeatData.state == "suspended" then
-                    permanentAuthFailure("LICENSE SUSPENDED. This license cannot be restored. A new license is required.")
+                    permanentAuthFailure("Account suspended. Contact the administrator.")
                     return
                 elseif heartbeatStatus == 403 or (heartbeatData and heartbeatData.error == "session_ended") then
                     Auth.token = nil
                     setAuthBusy(false)
-                    setAuthStatus("Session ended. Generate a fresh code from your dashboard.",
+                    setAuthStatus("Session ended. Log in again.",
                         Color3.fromRGB(245, 174, 118))
                     return
                 elseif not heartbeatData and os.clock() - Auth.lastServerOk >= Auth.timeoutSeconds then
@@ -2440,6 +2494,10 @@ do
                 end
             end
         end)
+    end
+    authButton.MouseButton1Click:Connect(attemptLogin)
+    passwordBox.FocusLost:Connect(function(enterPressed)
+        if enterPressed then attemptLogin() end
     end)
 
     if type(requestFunction) ~= "function" then
