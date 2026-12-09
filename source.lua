@@ -1989,268 +1989,362 @@ do
         return decoded, responseStatus or 0, nil
     end
 
-    local overlay = Instance.new("Frame")
-    overlay.Name = "HydrogenAuthGate"
-    overlay.Size = UDim2.fromScale(1, 1)
-    overlay.BackgroundColor3 = Color3.new(0, 0, 0)
-    overlay.BackgroundTransparency = 0.45
-    overlay.BorderSizePixel = 0
-    overlay.ZIndex = 50
-    overlay.Parent = Screen
+    local REGISTER_URL = DASHBOARD_URL .. "/register"
+    local RECOVER_URL = DASHBOARD_URL .. "/login?mode=recover"
+    local LOGIN_FOLDER = "Hydrogen"
+    local LOGIN_FILE = "Hydrogen/login.json"
+    local WEB = {
+        page = Color3.fromRGB(13, 14, 17),
+        glow = Color3.fromRGB(14, 91, 157),
+        line = Color3.fromRGB(38, 40, 46),
+        card = Color3.fromRGB(26, 27, 30),
+        cardBorder = Color3.fromRGB(36, 38, 43),
+        title = Color3.fromRGB(244, 245, 247),
+        caption = Color3.fromRGB(183, 186, 194),
+        help = Color3.fromRGB(162, 166, 175),
+        tabsBg = Color3.fromRGB(21, 22, 25),
+        tabsBorder = Color3.fromRGB(56, 58, 65),
+        tabOn = Color3.fromRGB(40, 42, 48),
+        tabOnText = Color3.fromRGB(245, 246, 248),
+        tabOffText = Color3.fromRGB(174, 178, 187),
+        input = Color3.fromRGB(25, 26, 30),
+        inputBorder = Color3.fromRGB(65, 67, 75),
+        inputText = Color3.fromRGB(242, 243, 245),
+        placeholder = Color3.fromRGB(116, 122, 133),
+        focus = Color3.fromRGB(38, 127, 224),
+        button = Color3.fromRGB(20, 85, 233),
+        buttonHover = Color3.fromRGB(35, 101, 241),
+        buttonBusy = Color3.fromRGB(40, 62, 120),
+        secondary = Color3.fromRGB(32, 32, 37),
+        secondaryBorder = Color3.fromRGB(59, 59, 67),
+        secondaryText = Color3.fromRGB(230, 230, 233),
+        footer = Color3.fromRGB(100, 106, 117),
+        white = Color3.new(1, 1, 1),
+        status = {
+            info = { Color3.fromRGB(22, 28, 38), Color3.fromRGB(47, 61, 85), Color3.fromRGB(183, 201, 230) },
+            error = { Color3.fromRGB(42, 25, 28), Color3.fromRGB(113, 61, 66), Color3.fromRGB(240, 179, 184) },
+        },
+    }
+    local gate = { rememberMe = true, saved = nil, destroyed = false, order = 0 }
+    local authBusy = false
+    local authPermanent = false
 
-    local gateWindow = Instance.new("Frame")
-    gateWindow.Name = "Window"
-    gateWindow.AnchorPoint = Vector2.new(0.5, 0.5)
-    gateWindow.Position = UDim2.fromScale(0.5, 0.5)
-    gateWindow.Size = UDim2.fromOffset(380, 252)
-    gateWindow.BackgroundColor3 = Theme.Window
-    gateWindow.BorderSizePixel = 0
-    gateWindow.Active = true
-    gateWindow.ZIndex = 51
-    gateWindow.Parent = overlay
-
-    local gateAccent = Instance.new("Frame")
-    gateAccent.Name = "AccentBorder"
-    gateAccent.Position = UDim2.fromOffset(1, 1)
-    gateAccent.Size = UDim2.new(1, -2, 1, -2)
-    gateAccent.BackgroundColor3 = Theme.Accent
-    gateAccent.BorderSizePixel = 0
-    gateAccent.ZIndex = 51
-    gateAccent.Parent = gateWindow
-
-    local card = Instance.new("Frame")
-    card.Name = "Body"
-    card.Position = UDim2.fromOffset(1, 1)
-    card.Size = UDim2.new(1, -2, 1, -2)
-    card.BackgroundColor3 = Theme.Body
-    card.BorderSizePixel = 0
-    card.ZIndex = 51
-    card.Parent = gateAccent
-
-    local gateTitleBar = Instance.new("Frame")
-    gateTitleBar.Name = "DragBar"
-    gateTitleBar.Size = UDim2.new(1, 0, 0, 24)
-    gateTitleBar.BackgroundTransparency = 1
-    gateTitleBar.BorderSizePixel = 0
-    gateTitleBar.Active = true
-    gateTitleBar.ZIndex = 52
-    gateTitleBar.Parent = card
-
-    local gateTitle = Instance.new("TextLabel")
-    gateTitle.Name = "Title"
-    gateTitle.Position = UDim2.fromOffset(8, 0)
-    gateTitle.Size = UDim2.new(0, 100, 1, 0)
-    gateTitle.BackgroundTransparency = 1
-    gateTitle.Text = "Hydrogen"
-    gateTitle.ZIndex = 52
-    Theme.label(gateTitle, 17, Theme.Accent)
-    gateTitle.TextXAlignment = Enum.TextXAlignment.Left
-    gateTitle.Parent = gateTitleBar
-
-    local gatePill = Instance.new("TextLabel")
-    gatePill.Name = "Pill"
-    gatePill.AnchorPoint = Vector2.new(1, 0.5)
-    gatePill.Position = UDim2.new(1, -8, 0.5, 0)
-    gatePill.Size = UDim2.fromOffset(84, 16)
-    gatePill.BackgroundColor3 = Theme.Elem
-    gatePill.BorderSizePixel = 0
-    gatePill.Text = "Login"
-    gatePill.ZIndex = 52
-    Theme.label(gatePill, 14, Theme.Sub)
-    Theme.border(gatePill, Theme.Border)
-    gatePill.Parent = gateTitleBar
-
-    local gateContent = Instance.new("Frame")
-    gateContent.Name = "Content"
-    gateContent.Position = UDim2.fromOffset(8, 30)
-    gateContent.Size = UDim2.new(1, -16, 1, -38)
-    gateContent.BackgroundTransparency = 1
-    gateContent.ZIndex = 52
-    gateContent.Parent = card
-
-    local gateSplit = Instance.new("Frame")
-    gateSplit.Name = "Split"
-    gateSplit.Position = UDim2.fromOffset(0, -4)
-    gateSplit.Size = UDim2.new(1, 0, 0, 1)
-    gateSplit.BackgroundColor3 = Theme.Section
-    gateSplit.BorderSizePixel = 0
-    gateSplit.ZIndex = 52
-    gateSplit.Parent = gateContent
-
-    local function gateSection(text, y)
-        local band = Instance.new("Frame")
-        band.Name = "Band"
-        band.Position = UDim2.fromOffset(0, y)
-        band.Size = UDim2.new(1, 0, 0, 18)
-        band.BackgroundColor3 = Theme.Elem
-        band.BackgroundTransparency = 0.35
-        band.BorderSizePixel = 0
-        band.ZIndex = 52
-        band.Parent = gateContent
-        local mark = Instance.new("Frame")
-        mark.Name = "Mark"
-        mark.Size = UDim2.new(0, 2, 1, 0)
-        mark.BackgroundColor3 = Theme.Accent
-        mark.BorderSizePixel = 0
-        mark.ZIndex = 53
-        mark.Parent = band
-        local label = Instance.new("TextLabel")
-        label.Position = UDim2.fromOffset(8, 0)
-        label.Size = UDim2.new(1, -16, 1, 0)
-        label.BackgroundTransparency = 1
-        label.Text = text
-        label.ZIndex = 53
-        Theme.label(label, 15, Theme.Text)
-        label.TextXAlignment = Enum.TextXAlignment.Left
-        label.Parent = band
+    local function mk(className, props, parent)
+        local object = Instance.new(className)
+        for key, value in pairs(props) do object[key] = value end
+        object.Parent = parent
+        return object
+    end
+    local function round(object, radius)
+        mk("UICorner", { CornerRadius = radius }, object)
     end
 
-    local function gateButton(name, text, position, size, strokeColor)
-        local button = Instance.new("TextButton")
-        button.Name = name
-        button.Position = position
-        button.Size = size
-        button.BackgroundColor3 = Theme.Elem
-        button.BorderSizePixel = 0
-        button.AutoButtonColor = false
-        button.Selectable = false
-        button.Text = text
-        button.ZIndex = 53
-        Theme.label(button, 14, Theme.Text)
-        button.TextTruncate = Enum.TextTruncate.AtEnd
-        Instance.new("UICorner", button).CornerRadius = UDim.new(0, 5)
-        local stroke = Theme.border(button, strokeColor or Theme.Border)
-        button.MouseEnter:Connect(function()
-            if button.Active then stroke.Color = Theme.TabBorder end
-        end)
-        button.MouseLeave:Connect(function() stroke.Color = strokeColor or Theme.Border end)
-        button.Parent = gateContent
+    local overlay = mk("Frame", {
+        Name = "HydrogenAuthGate", Size = UDim2.fromScale(1, 1), BackgroundColor3 = WEB.page,
+        BackgroundTransparency = 0.04, BorderSizePixel = 0, Active = true, ZIndex = 50,
+    }, Screen)
+    for index, width in ipairs({ 560, 420, 280 }) do
+        local glow = mk("Frame", {
+            Name = "Glow", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+            Size = UDim2.fromOffset(width, math.floor(width * 0.75)), BackgroundColor3 = WEB.glow,
+            BackgroundTransparency = 0.93, BorderSizePixel = 0, ZIndex = 50 + index,
+        }, overlay)
+        round(glow, UDim.new(0.5, 0))
+    end
+
+    local topBar = mk("Frame", {
+        Name = "TopBar", Size = UDim2.new(1, 0, 0, 54), BackgroundTransparency = 1, ZIndex = 60,
+    }, overlay)
+    mk("Frame", {
+        Name = "Line", Position = UDim2.new(0, 0, 1, -1), Size = UDim2.new(1, 0, 0, 1),
+        BackgroundColor3 = WEB.line, BorderSizePixel = 0, ZIndex = 60,
+    }, topBar)
+    mk("TextLabel", {
+        Name = "Brand", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, RichText = true,
+        Text = 'Hydrogen <font color="#8b909b" face="Gotham">/ Auth</font>', Font = Enum.Font.GothamBold,
+        TextSize = 15, TextColor3 = WEB.title, ZIndex = 61,
+    }, topBar)
+    mk("TextLabel", {
+        Name = "Footer", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -14),
+        Size = UDim2.new(1, 0, 0, 14), BackgroundTransparency = 1, Text = "HYDROGEN AUTH · LICENSE MANAGEMENT",
+        Font = Enum.Font.GothamMedium, TextSize = 10, TextColor3 = WEB.footer, ZIndex = 60,
+    }, overlay)
+
+    local card = mk("Frame", {
+        Name = "Card", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 6),
+        Size = UDim2.fromOffset(384, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = WEB.card,
+        BackgroundTransparency = 0.03, BorderSizePixel = 0, Active = true, ZIndex = 60,
+    }, overlay)
+    round(card, UDim.new(0, 13))
+    Theme.border(card, WEB.cardBorder, 1)
+    mk("UIPadding", {
+        PaddingTop = UDim.new(0, 30), PaddingBottom = UDim.new(0, 28),
+        PaddingLeft = UDim.new(0, 28), PaddingRight = UDim.new(0, 28),
+    }, card)
+    mk("UIListLayout", {
+        SortOrder = Enum.SortOrder.LayoutOrder, HorizontalAlignment = Enum.HorizontalAlignment.Center,
+        Padding = UDim.new(0, 0),
+    }, card)
+    local function place(object)
+        gate.order += 1
+        object.LayoutOrder = gate.order
+        return object
+    end
+    local function gap(height)
+        return place(mk("Frame", {
+            Name = "Gap", Size = UDim2.new(1, 0, 0, height), BackgroundTransparency = 1, ZIndex = 60,
+        }, card))
+    end
+
+    local icon = place(mk("Frame", {
+        Name = "Icon", Size = UDim2.fromOffset(60, 60), BackgroundColor3 = WEB.white, BorderSizePixel = 0, ZIndex = 61,
+    }, card))
+    round(icon, UDim.new(1, 0))
+    mk("UIGradient", {
+        Color = ColorSequence.new(Color3.fromRGB(33, 153, 233), Color3.fromRGB(8, 114, 198)), Rotation = 55,
+    }, icon)
+    local function lockPart(props, parent)
+        props.BorderSizePixel = 0
+        props.ZIndex = 63
+        return mk("Frame", props, parent or icon)
+    end
+    local lockBody = lockPart({ Position = UDim2.fromOffset(22.25, 27.75), Size = UDim2.fromOffset(15.5, 12.5), BackgroundTransparency = 1 })
+    round(lockBody, UDim.new(0, 2))
+    Theme.border(lockBody, WEB.white, 1.5)
+    local shackleClip = lockPart({ Position = UDim2.fromOffset(24, 16), Size = UDim2.fromOffset(12, 7), BackgroundTransparency = 1, ClipsDescendants = true })
+    local shackle = lockPart({ Position = UDim2.fromOffset(1.75, 2.75), Size = UDim2.fromOffset(8.5, 8.5), BackgroundTransparency = 1 }, shackleClip)
+    round(shackle, UDim.new(1, 0))
+    Theme.border(shackle, WEB.white, 1.5)
+    lockPart({ Position = UDim2.fromOffset(24.25, 23), Size = UDim2.fromOffset(1.5, 4.5), BackgroundColor3 = WEB.white })
+    lockPart({ Position = UDim2.fromOffset(34.25, 23), Size = UDim2.fromOffset(1.5, 4.5), BackgroundColor3 = WEB.white })
+    lockPart({ Position = UDim2.fromOffset(29.25, 32), Size = UDim2.fromOffset(1.5, 4), BackgroundColor3 = WEB.white })
+
+    gap(12)
+    place(mk("TextLabel", {
+        Name = "Title", Size = UDim2.new(1, 0, 0, 26), BackgroundTransparency = 1, Text = "Hydrogen Panel",
+        Font = Enum.Font.GothamBold, TextSize = 22, TextColor3 = WEB.title, ZIndex = 61,
+    }, card))
+    gap(16)
+    local signUpButton = place(mk("TextButton", {
+        Name = "Caption", Size = UDim2.new(1, 0, 0, 18), BackgroundTransparency = 1, AutoButtonColor = false,
+        RichText = true, Text = 'New to the panel? <font color="#4c9af5">Sign up</font>', Font = Enum.Font.Gotham,
+        TextSize = 13, TextColor3 = WEB.caption, ZIndex = 61,
+    }, card))
+    gap(22)
+
+    local tabs = place(mk("Frame", {
+        Name = "Tabs", Size = UDim2.fromOffset(200, 36), BackgroundColor3 = WEB.tabsBg, BorderSizePixel = 0, ZIndex = 61,
+    }, card))
+    round(tabs, UDim.new(0, 12))
+    Theme.border(tabs, WEB.tabsBorder, 1)
+    local function webTab(text, second, active)
+        local button = mk("TextButton", {
+            Name = text, Position = second and UDim2.new(0.5, 1.5, 0, 3) or UDim2.fromOffset(3, 3),
+            Size = UDim2.new(0.5, -4.5, 1, -6), BackgroundColor3 = WEB.tabOn, BackgroundTransparency = active and 0 or 1,
+            BorderSizePixel = 0, AutoButtonColor = false, Text = text, Font = Enum.Font.GothamMedium, TextSize = 12,
+            TextColor3 = active and WEB.tabOnText or WEB.tabOffText, ZIndex = 62,
+        }, tabs)
+        round(button, UDim.new(0, 8))
         return button
     end
+    webTab("User/Pass", false, true)
+    local recoverTab = webTab("Recover", true, false)
+    gap(24)
 
-    gateSection("Account", 0)
+    local message = place(mk("TextLabel", {
+        Name = "Message", Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
+        BackgroundColor3 = WEB.status.error[1], BorderSizePixel = 0, Text = "", TextWrapped = true,
+        TextXAlignment = Enum.TextXAlignment.Left, Font = Enum.Font.Gotham, TextSize = 13,
+        TextColor3 = WEB.status.error[3], Visible = false, ZIndex = 61,
+    }, card))
+    round(message, UDim.new(0, 7))
+    local messageStroke = Theme.border(message, WEB.status.error[2], 1)
+    mk("UIPadding", {
+        PaddingTop = UDim.new(0, 10), PaddingBottom = UDim.new(0, 10),
+        PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12),
+    }, message)
+    local messageGap = gap(16)
+    messageGap.Visible = false
 
-    local gateHelp = Instance.new("TextLabel")
-    gateHelp.Name = "Instructions"
-    gateHelp.Position = UDim2.fromOffset(0, 22)
-    gateHelp.Size = UDim2.new(1, 0, 0, 30)
-    gateHelp.BackgroundTransparency = 1
-    gateHelp.Text = "Log in with the username and password of your account on the Hydrogen website."
-    gateHelp.TextWrapped = true
-    gateHelp.ZIndex = 53
-    Theme.label(gateHelp, 14, Theme.Sub)
-    gateHelp.TextXAlignment = Enum.TextXAlignment.Left
-    gateHelp.TextYAlignment = Enum.TextYAlignment.Top
-    gateHelp.Parent = gateContent
-
-    local function gateField(name, placeholder, y, secret)
-        local holder = Instance.new("Frame")
-        holder.Name = name
-        holder.Position = UDim2.fromOffset(0, y)
-        holder.Size = UDim2.new(1, 0, 0, 22)
-        holder.BackgroundColor3 = Theme.Elem
-        holder.BorderSizePixel = 0
-        holder.ZIndex = 53
-        holder.Parent = gateContent
-        Instance.new("UICorner", holder).CornerRadius = UDim.new(0, 5)
-        local stroke = Theme.border(holder, Theme.Border)
-        local box = Instance.new("TextBox")
-        box.Name = "Input"
-        box.Position = UDim2.fromOffset(8, 0)
-        box.Size = UDim2.new(1, -16, 1, 0)
-        box.BackgroundTransparency = 1
-        box.BorderSizePixel = 0
-        box.ClearTextOnFocus = false
-        box.Text = ""
-        box.TextXAlignment = Enum.TextXAlignment.Left
-        box.TextTruncate = Enum.TextTruncate.AtEnd
-        box.ZIndex = 55
-        Theme.label(box, 14, Theme.Text)
-        box.PlaceholderText = placeholder
-        box.PlaceholderColor3 = Theme.Sub
-        box.Parent = holder
+    local function webField(name, placeholder, secret)
+        local holder = place(mk("Frame", {
+            Name = name, Size = UDim2.new(1, 0, 0, 38), BackgroundColor3 = WEB.input, BorderSizePixel = 0, ZIndex = 61,
+        }, card))
+        round(holder, UDim.new(0, 7))
+        local stroke = Theme.border(holder, WEB.inputBorder, 1)
+        local box = mk("TextBox", {
+            Name = "Input", Position = UDim2.fromOffset(11, 0), Size = UDim2.new(1, -22, 1, 0),
+            BackgroundTransparency = 1, BorderSizePixel = 0, ClearTextOnFocus = false, Text = "",
+            PlaceholderText = placeholder, PlaceholderColor3 = WEB.placeholder, TextXAlignment = Enum.TextXAlignment.Left,
+            TextTruncate = Enum.TextTruncate.AtEnd, Font = Enum.Font.Gotham, TextSize = 13, TextColor3 = WEB.inputText,
+            ZIndex = 63,
+        }, holder)
         if secret then
             box.TextTransparency = 1
-            box.TextStrokeTransparency = 1
             box.PlaceholderText = ""
-            local mask = Instance.new("TextLabel")
-            mask.Name = "Mask"
-            mask.Position = box.Position
-            mask.Size = box.Size
-            mask.BackgroundTransparency = 1
-            mask.ZIndex = 54
-            Theme.label(mask, 14, Theme.Sub)
-            mask.TextXAlignment = Enum.TextXAlignment.Left
-            mask.TextTruncate = Enum.TextTruncate.AtEnd
-            mask.Text = placeholder
-            mask.Parent = holder
+            local mask = mk("TextLabel", {
+                Name = "Mask", Position = box.Position, Size = box.Size, BackgroundTransparency = 1, Text = placeholder,
+                TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
+                Font = Enum.Font.Gotham, TextSize = 13, TextColor3 = WEB.placeholder, ZIndex = 62,
+            }, holder)
             box:GetPropertyChangedSignal("Text"):Connect(function()
                 local count = utf8.len(box.Text) or #box.Text
-                if count == 0 then
-                    mask.Text = placeholder
-                    mask.TextColor3 = Theme.Sub
-                else
-                    mask.Text = string.rep("•", math.min(count, 64))
-                    mask.TextColor3 = Theme.Text
-                end
+                mask.Text = count == 0 and placeholder or string.rep("•", math.min(count, 48))
+                mask.TextColor3 = count == 0 and WEB.placeholder or WEB.inputText
             end)
         end
-        box.Focused:Connect(function() stroke.Color = Theme.Accent end)
-        box.FocusLost:Connect(function() stroke.Color = Theme.Border end)
+        box.Focused:Connect(function() stroke.Color = WEB.focus end)
+        box.FocusLost:Connect(function() stroke.Color = WEB.inputBorder end)
         return box
     end
+    local usernameBox = webField("Username", "Username", false)
+    gap(16)
+    local passwordBox = webField("Password", "Password", true)
+    gap(14)
 
-    local usernameBox = gateField("Username", "Username", 56, false)
-    local passwordBox = gateField("Password", "Password", 84, true)
+    local rememberRow = place(mk("TextButton", {
+        Name = "Remember", Size = UDim2.new(1, 0, 0, 18), BackgroundTransparency = 1, AutoButtonColor = false,
+        Text = "", ZIndex = 61,
+    }, card))
+    local rememberBox = mk("Frame", {
+        Position = UDim2.fromOffset(0, 1), Size = UDim2.fromOffset(16, 16), BackgroundColor3 = WEB.button,
+        BorderSizePixel = 0, ZIndex = 62,
+    }, rememberRow)
+    round(rememberBox, UDim.new(0, 4))
+    local rememberStroke = Theme.border(rememberBox, WEB.button, 1)
+    local rememberMark = mk("TextLabel", {
+        Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "✓", Font = Enum.Font.GothamBold,
+        TextSize = 12, TextColor3 = WEB.white, ZIndex = 63,
+    }, rememberBox)
+    mk("TextLabel", {
+        Position = UDim2.fromOffset(24, 0), Size = UDim2.new(1, -24, 1, 0), BackgroundTransparency = 1,
+        Text = "Remember me on this device", TextXAlignment = Enum.TextXAlignment.Left, Font = Enum.Font.Gotham,
+        TextSize = 12, TextColor3 = WEB.help, ZIndex = 62,
+    }, rememberRow)
+    local function paintRemember()
+        rememberBox.BackgroundColor3 = gate.rememberMe and WEB.button or WEB.input
+        rememberStroke.Color = gate.rememberMe and WEB.button or WEB.inputBorder
+        rememberMark.Visible = gate.rememberMe
+    end
+    gap(16)
 
-    local authButton = gateButton("LogIn", "Log In",
-        UDim2.fromOffset(0, 112), UDim2.new(0.5, -3, 0, 20), Theme.Accent)
-    local dashboardButton = gateButton("WebsiteLink", "Copy Website URL",
-        UDim2.new(0.5, 3, 0, 112), UDim2.new(0.5, -3, 0, 20))
+    local authButton = place(mk("TextButton", {
+        Name = "LogIn", Size = UDim2.new(1, 0, 0, 48), BackgroundColor3 = WEB.button, BorderSizePixel = 0,
+        AutoButtonColor = false, Text = "Log in to Hydrogen Panel", Font = Enum.Font.GothamBold, TextSize = 13,
+        TextColor3 = WEB.white, ZIndex = 61,
+    }, card))
+    round(authButton, UDim.new(0, 8))
+    authButton.MouseEnter:Connect(function()
+        if not authBusy and not authPermanent then authButton.BackgroundColor3 = WEB.buttonHover end
+    end)
+    authButton.MouseLeave:Connect(function()
+        if not authBusy and not authPermanent then authButton.BackgroundColor3 = WEB.button end
+    end)
+    gap(18)
+    local helpButton = place(mk("TextButton", {
+        Name = "Help", Size = UDim2.new(1, 0, 0, 30), BackgroundTransparency = 1, AutoButtonColor = false,
+        RichText = true, TextWrapped = true,
+        Text = 'Need a license? <font color="#4c9af5">Create an account</font> and redeem it in your dashboard.',
+        Font = Enum.Font.Gotham, TextSize = 12, TextColor3 = WEB.help, ZIndex = 61,
+    }, card))
+    gap(14)
+    local destroyButton = place(mk("TextButton", {
+        Name = "Destroy", Size = UDim2.new(1, 0, 0, 34), BackgroundColor3 = WEB.secondary, BorderSizePixel = 0,
+        AutoButtonColor = false, Text = "Destroy Hydrogen", Font = Enum.Font.GothamMedium, TextSize = 12,
+        TextColor3 = WEB.secondaryText, ZIndex = 61,
+    }, card))
+    round(destroyButton, UDim.new(0, 8))
+    local destroyStroke = Theme.border(destroyButton, WEB.secondaryBorder, 1)
+    destroyButton.MouseEnter:Connect(function()
+        destroyStroke.Color = WEB.status.error[2]
+        destroyButton.TextColor3 = WEB.status.error[3]
+    end)
+    destroyButton.MouseLeave:Connect(function()
+        destroyStroke.Color = WEB.secondaryBorder
+        destroyButton.TextColor3 = WEB.secondaryText
+    end)
 
-    gateSection("End Session", 140)
-    local destroyButton = gateButton("Destroy", "Destroy Hydrogen",
-        UDim2.fromOffset(0, 162), UDim2.new(1, 0, 0, 20), Theme.Off)
-
-    local authStatus = Instance.new("TextLabel")
-    authStatus.Name = "Status"
-    authStatus.Position = UDim2.new(0, 0, 1, -20)
-    authStatus.Size = UDim2.new(1, 0, 0, 20)
-    authStatus.BackgroundColor3 = Theme.Panel
-    authStatus.BorderSizePixel = 0
-    authStatus.Text = "  Enter your website account to continue."
-    authStatus.ZIndex = 53
-    Theme.label(authStatus, 12, Theme.Sub)
-    authStatus.TextXAlignment = Enum.TextXAlignment.Left
-    authStatus.TextTruncate = Enum.TextTruncate.AtEnd
-    authStatus.ClipsDescendants = true
-    Theme.border(authStatus, Theme.Border)
-    authStatus.Parent = gateContent
-
-    local gateDrag = nil
-    local gateDragConn = UserInputService.InputChanged:Connect(function(input)
-        if gateDrag and (input.UserInputType == Enum.UserInputType.MouseMovement
-            or input.UserInputType == Enum.UserInputType.Touch) then
-            local delta = input.Position - gateDrag.start
-            gateWindow.Position = UDim2.new(gateDrag.origin.X.Scale, gateDrag.origin.X.Offset + delta.X,
-                gateDrag.origin.Y.Scale, gateDrag.origin.Y.Offset + delta.Y)
+    local function setAuthStatus(text, kind)
+        if not message.Parent then return end
+        if text == nil or text == "" then
+            message.Visible = false
+            messageGap.Visible = false
+            return
         end
-    end)
-    gateTitleBar.InputBegan:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1
-            or input.UserInputType == Enum.UserInputType.Touch then
-            gateDrag = { start = input.Position, origin = gateWindow.Position }
-            input.Changed:Connect(function()
-                if input.UserInputState == Enum.UserInputState.End then gateDrag = nil end
-            end)
-        end
-    end)
-    overlay.Destroying:Connect(function()
-        gateDrag = nil
-        if gateDragConn.Connected then gateDragConn:Disconnect() end
-    end)
+        local style = WEB.status[kind] or WEB.status.error
+        message.BackgroundColor3 = style[1]
+        messageStroke.Color = style[2]
+        message.TextColor3 = style[3]
+        message.Text = tostring(text)
+        message.Visible = true
+        messageGap.Visible = true
+    end
+    local function setAuthBusy(value, label)
+        authBusy = value
+        local enabled = not value and not authPermanent
+        authButton.Active = enabled
+        authButton.BackgroundColor3 = enabled and WEB.button or WEB.buttonBusy
+        authButton.Text = label or (value and "Signing in..." or "Log in to Hydrogen Panel")
+        usernameBox.TextEditable = enabled
+        passwordBox.TextEditable = enabled
+    end
+    local function permanentAuthFailure(text)
+        authPermanent = true
+        Auth.token = nil
+        setAuthBusy(false, "Access blocked")
+        setAuthStatus(text, "error")
+    end
 
-    local gateDestroyed = false
+    local function readSavedLogin()
+        if type(readfile) ~= "function" then return nil end
+        if type(isfile) == "function" then
+            local ok, exists = pcall(isfile, LOGIN_FILE)
+            if not ok or exists ~= true then return nil end
+        end
+        local ok, raw = pcall(readfile, LOGIN_FILE)
+        if not ok or type(raw) ~= "string" or raw == "" then return nil end
+        local decodedOk, data = pcall(function() return AuthHttp:JSONDecode(raw) end)
+        if not decodedOk or type(data) ~= "table" then return nil end
+        local saved = {}
+        if type(data.username) == "string" and #data.username >= 3 and #data.username <= 24
+            and data.username:match("^[%w_]+$") then
+            saved.username = string.lower(data.username)
+        end
+        if type(data.remember) == "string" and #data.remember == 64 and data.remember:match("^[a-f0-9]+$") then
+            saved.remember = data.remember
+        end
+        if not saved.username then return nil end
+        return saved
+    end
+    local function writeSavedLogin(username, remember)
+        if type(writefile) ~= "function" then return false end
+        if type(makefolder) == "function" then
+            local exists = false
+            if type(isfolder) == "function" then
+                local ok, yes = pcall(isfolder, LOGIN_FOLDER)
+                exists = ok and yes == true
+            end
+            if not exists then pcall(makefolder, LOGIN_FOLDER) end
+        end
+        local encodedOk, raw = pcall(function()
+            return AuthHttp:JSONEncode({ v = 1, username = username, remember = remember })
+        end)
+        if not encodedOk then return false end
+        return (pcall(writefile, LOGIN_FILE, raw))
+    end
+    local function clearSavedLogin()
+        if type(delfile) == "function" then
+            local exists = true
+            if type(isfile) == "function" then
+                local ok, yes = pcall(isfile, LOGIN_FILE)
+                exists = ok and yes == true
+            end
+            if exists then pcall(delfile, LOGIN_FILE) end
+        elseif type(writefile) == "function" then
+            pcall(writefile, LOGIN_FILE, "{}")
+        end
+    end
+
     local function sendGateLogout(token)
         if type(token) ~= "string" or Auth.logoutSent then return end
         Auth.logoutSent = true
@@ -2259,11 +2353,11 @@ do
         end)
     end
     local function destroyGate()
-        if gateDestroyed then return end
-        gateDestroyed = true
+        if gate.destroyed then return end
+        gate.destroyed = true
         Auth.authorized = false
         Auth.invalid = true
-        Auth.invalidReason = "Destroyed from the key system."
+        Auth.invalidReason = "Destroyed from the login window."
         local token = Auth.token
         Auth.token = nil
         sendGateLogout(token)
@@ -2272,41 +2366,35 @@ do
         end
         table.clear(Connections)
         pcall(cleanupMovement)
-        if gateDragConn.Connected then gateDragConn:Disconnect() end
         Screen:Destroy()
     end
     destroyButton.MouseButton1Click:Connect(destroyGate)
 
-    local authBusy = false
-    local authPermanent = false
-    local function setAuthStatus(message, color)
-        if authStatus and authStatus.Parent then
-            authStatus.Text = "  " .. tostring(message)
-            authStatus.TextColor3 = color or Theme.Sub
+    local function copyLink(url, what)
+        if type(setclipboard) == "function" and pcall(setclipboard, url) then
+            setAuthStatus(what .. " link copied. Open it in your browser.", "info")
+        else
+            setAuthStatus("Open " .. url .. " in your browser.", "info")
         end
     end
-    local function setAuthBusy(value)
-        authBusy = value
-        authButton.Active = not value and not authPermanent
-        authButton.AutoButtonColor = not value and not authPermanent
-        authButton.Text = value and "Please Wait..." or "Log In"
-        usernameBox.TextEditable = not value and not authPermanent
-        passwordBox.TextEditable = not value and not authPermanent
-    end
-    local function permanentAuthFailure(message)
-        authPermanent = true
-        Auth.token = nil
-        setAuthBusy(false)
-        usernameBox.TextEditable = false
-        passwordBox.TextEditable = false
-        authButton.Active = false
-        authButton.AutoButtonColor = false
-        authButton.Text = "Access Blocked"
-        setAuthStatus(message, Color3.fromRGB(255, 105, 105))
-    end
+    signUpButton.MouseButton1Click:Connect(function() copyLink(REGISTER_URL, "Sign-up") end)
+    helpButton.MouseButton1Click:Connect(function() copyLink(REGISTER_URL, "Sign-up") end)
+    recoverTab.MouseButton1Click:Connect(function() copyLink(RECOVER_URL, "Password recovery") end)
+    rememberRow.MouseButton1Click:Connect(function()
+        if authBusy then return end
+        gate.rememberMe = not gate.rememberMe
+        paintRemember()
+        if not gate.rememberMe then
+            gate.saved = nil
+            clearSavedLogin()
+            setAuthStatus("This device will not remember your login.", "info")
+        else
+            setAuthStatus(nil)
+        end
+    end)
 
     local function beginAuthorizedSession(token, data)
-        if gateDestroyed or not Screen.Parent then
+        if gate.destroyed or not Screen.Parent then
             Auth.token = nil
             sendGateLogout(token)
             return
@@ -2351,83 +2439,89 @@ do
         end
     end
 
-    dashboardButton.MouseButton1Click:Connect(function()
-        if type(setclipboard) == "function" then
-            local ok = pcall(setclipboard, DASHBOARD_URL)
-            setAuthStatus(ok and "Website URL copied to clipboard." or DASHBOARD_URL)
-        else
-            setAuthStatus("Open: " .. DASHBOARD_URL)
-        end
-    end)
+    local LOGIN_ERRORS = {
+        rate_limited = "Too many attempts. Wait a few minutes before trying again.",
+        invalid_credentials = "Incorrect username or password.",
+        no_active_license = "This account has no active license. Redeem a key in your dashboard on the website.",
+        session_limit = "Two sessions are already open on this account. Close them from your dashboard on the website.",
+        hwid_mismatch = "This account is linked to another device. Reset HWID from your dashboard on the website.",
+        hwid_required = "The server requires a valid device identifier. Check executor compatibility.",
+    }
 
-    local function attemptLogin()
-        if authBusy or authPermanent then return end
+    local function attemptLogin(viaRemember)
+        if authBusy or authPermanent or gate.destroyed then return end
         local deviceHwid = getDeviceHwid()
         if not deviceHwid then
-            setAuthStatus("This executor does not expose a supported HWID provider. Authentication is unavailable.",
-                Color3.fromRGB(255, 105, 105))
+            setAuthStatus("This executor does not expose a supported HWID provider. Authentication is unavailable.", "error")
             return
         end
         local username = string.lower((usernameBox.Text or ""):gsub("%s+", ""))
         local password = passwordBox.Text or ""
-        if #username < 3 or #username > 24 or not username:match("^[%w_]+$") then
-            setAuthStatus("Enter the username of your website account.", Color3.fromRGB(245, 174, 118))
-            return
+        local saved = gate.saved
+        if not viaRemember and password == "" and saved and saved.remember and saved.username == username then
+            viaRemember = true
         end
-        if #password < 6 or #password > 128 then
-            setAuthStatus("Enter your account password.", Color3.fromRGB(245, 174, 118))
-            return
+        local payload
+        if viaRemember then
+            if not (saved and saved.remember) then return end
+            payload = { remember = saved.remember, hwid = deviceHwid }
+        else
+            if #username < 3 or #username > 24 or not username:match("^[%w_]+$") then
+                setAuthStatus("Enter the username of your website account.", "error")
+                return
+            end
+            if #password < 6 or #password > 128 then
+                setAuthStatus("Enter your account password.", "error")
+                return
+            end
+            payload = { username = username, password = password, hwid = deviceHwid, remember = gate.rememberMe }
         end
         setAuthBusy(true)
-        setAuthStatus("Contacting Hydrogen Auth...", Theme.Sub)
+        setAuthStatus(viaRemember and ("Signing in as " .. tostring(saved.username) .. "...") or "Signing in...", "info")
         task.spawn(function()
-            local data, statusCode, requestError = authRequest(
-                "/api/v1/client/login", "POST", { username = username, password = password, hwid = deviceHwid }, nil
-            )
-            if gateDestroyed or not Screen.Parent then
+            local data, statusCode, requestError = authRequest("/api/v1/client/login", "POST", payload, nil)
+            payload = nil
+            if gate.destroyed or not Screen.Parent then
                 if data and type(data.token) == "string" then sendGateLogout(data.token) end
                 return
             end
             if not data then
                 setAuthBusy(false)
-                setAuthStatus("Connection error: " .. tostring(requestError or statusCode or "unknown"),
-                    Color3.fromRGB(245, 174, 118))
+                setAuthStatus("Connection error: " .. tostring(requestError or statusCode or "unknown"), "error")
                 return
             end
             if data.error then
                 setAuthBusy(false)
-                if data.error == "rate_limited" then
-                    setAuthStatus("Too many attempts. Wait before trying again.", Color3.fromRGB(245, 174, 118))
-                elseif data.error == "invalid_credentials" then
-                    setAuthStatus("Incorrect username or password.", Color3.fromRGB(245, 174, 118))
-                elseif data.error == "no_active_license" then
-                    setAuthStatus("This account has no active license. Redeem a key on the website.",
-                        Color3.fromRGB(245, 174, 118))
+                if data.error == "remember_invalid" then
+                    gate.saved = saved and saved.username and { username = saved.username } or nil
+                    if gate.saved then writeSavedLogin(gate.saved.username, nil) else clearSavedLogin() end
+                    setAuthStatus("Your saved login expired or was signed out. Enter your password.", "error")
                 elseif data.error == "account_suspended" then
                     setAuthStatus("This account is suspended"
                         .. (type(data.reason) == "string" and (": " .. data.reason) or ".")
-                        .. " Contact the administrator.", Color3.fromRGB(255, 105, 105))
-                elseif data.error == "session_limit" then
-                    setAuthStatus("Two sessions are already open on this account. Close them on the website.",
-                        Color3.fromRGB(245, 174, 118))
-                elseif data.error == "hwid_mismatch" then
-                    setAuthStatus("This account is linked to another device. Reset HWID from your account on the website.",
-                        Color3.fromRGB(245, 174, 118))
-                elseif data.error == "hwid_required" then
-                    setAuthStatus("The server requires a valid device identifier. Check executor compatibility.",
-                        Color3.fromRGB(255, 105, 105))
+                        .. " Contact the administrator.", "error")
                 else
-                    setAuthStatus("Authentication failed: " .. tostring(data.error),
-                        Color3.fromRGB(255, 105, 105))
+                    setAuthStatus(LOGIN_ERRORS[data.error] or ("Authentication failed: " .. tostring(data.error)), "error")
                 end
                 return
             end
             if type(data.token) ~= "string" or #data.token ~= 64 or not data.token:match("^[a-f0-9]+$") then
                 setAuthBusy(false)
-                setAuthStatus("The server returned an invalid session token.", Color3.fromRGB(255, 105, 105))
+                setAuthStatus("The server returned an invalid session token.", "error")
                 return
             end
 
+            local rememberToken = data.remember_token
+            if type(rememberToken) == "string" and #rememberToken == 64 and rememberToken:match("^[a-f0-9]+$") then
+                local savedName = type(data.username) == "string" and string.lower(data.username) or username
+                gate.saved = { username = savedName, remember = rememberToken }
+                if not writeSavedLogin(savedName, rememberToken) then
+                    warn("[Hydrogen Auth] This executor cannot save files; the login will not be remembered.")
+                end
+            elseif not viaRemember and not gate.rememberMe then
+                gate.saved = nil
+                clearSavedLogin()
+            end
             passwordBox.Text = ""
             password = nil
             Auth.token = data.token
@@ -2441,19 +2535,16 @@ do
             elseif data.state ~= "conflict_pending" then
                 Auth.token = nil
                 setAuthBusy(false)
-                setAuthStatus("The server did not authorize this session.", Color3.fromRGB(255, 105, 105))
+                setAuthStatus("The server did not authorize this session.", "error")
                 return
             end
 
-            setAuthStatus("Another application session is active. Waiting for it to close...",
-                Color3.fromRGB(245, 174, 118))
-            authButton.Text = "Waiting for Session"
-            usernameBox.TextEditable = false
-            passwordBox.TextEditable = false
+            setAuthBusy(true, "Waiting for session...")
+            setAuthStatus("Another Hydrogen session is open on this account. Waiting for it to close...", "info")
 
-            while Screen.Parent and not Auth.authorized and not Auth.invalid do
+            while Screen.Parent and not Auth.authorized and not Auth.invalid and not gate.destroyed do
                 task.wait(Auth.heartbeatSeconds)
-                if not Screen.Parent then break end
+                if not Screen.Parent or gate.destroyed then break end
                 local heartbeatData, heartbeatStatus = authRequest(
                     "/api/v1/client/heartbeat", "POST", nil, Auth.token
                 )
@@ -2470,14 +2561,12 @@ do
                 elseif heartbeatStatus == 403 or (heartbeatData and heartbeatData.error == "session_ended") then
                     Auth.token = nil
                     setAuthBusy(false)
-                    setAuthStatus("Session ended. Log in again.",
-                        Color3.fromRGB(245, 174, 118))
+                    setAuthStatus("Session ended. Log in again.", "error")
                     return
                 elseif not heartbeatData and os.clock() - Auth.lastServerOk >= Auth.timeoutSeconds then
                     Auth.token = nil
                     setAuthBusy(false)
-                    setAuthStatus("Server connection timed out. Check your connection and try again.",
-                        Color3.fromRGB(245, 174, 118))
+                    setAuthStatus("Server connection timed out. Check your connection and try again.", "error")
                     return
                 else
                     if heartbeatData and heartbeatData.state == "conflict_pending" and heartbeatData.authorized == false then
@@ -2485,23 +2574,26 @@ do
                     elseif os.clock() - Auth.lastServerOk >= Auth.timeoutSeconds then
                         Auth.token = nil
                         setAuthBusy(false)
-                        setAuthStatus("Server connection timed out. Check your connection and try again.",
-                            Color3.fromRGB(245, 174, 118))
+                        setAuthStatus("Server connection timed out. Check your connection and try again.", "error")
                         return
                     end
-                    setAuthStatus("Another session is still active. Waiting for server authorization...",
-                        Color3.fromRGB(245, 174, 118))
+                    setAuthStatus("Another session is still active. Waiting for server authorization...", "info")
                 end
             end
         end)
     end
-    authButton.MouseButton1Click:Connect(attemptLogin)
+    authButton.MouseButton1Click:Connect(function() attemptLogin(false) end)
     passwordBox.FocusLost:Connect(function(enterPressed)
-        if enterPressed then attemptLogin() end
+        if enterPressed then attemptLogin(false) end
     end)
 
+    gate.saved = readSavedLogin()
+    if gate.saved then usernameBox.Text = gate.saved.username end
+    paintRemember()
     if type(requestFunction) ~= "function" then
-        setAuthStatus("This executor does not expose a supported HTTP request function.", Color3.fromRGB(255, 105, 105))
+        setAuthStatus("This executor does not expose a supported HTTP request function.", "error")
+    elseif gate.saved and gate.saved.remember then
+        task.defer(attemptLogin, true)
     end
 
     while not Auth.authorized and Screen.Parent do
