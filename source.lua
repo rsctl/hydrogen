@@ -1923,17 +1923,48 @@ Screen.Parent = Gui
 -- Integrated Hydrogen Auth gate. The web panel issues a short-lived,
 -- single-use application code; permanent license keys/passwords never enter Lua.
 do
-    local AUTH_API = "https://hydrogen-auth.resectile.workers.dev"
+    local AUTH_API = "https://keyauth-u56.pages.dev"
     local DASHBOARD_URL = "https://keyauth-u56.pages.dev/dashboard"
     local AuthHttp = game:GetService("HttpService")
 
     local requestFunction
-    if type(request) == "function" then
-        requestFunction = request
-    elseif type(http_request) == "function" then
-        requestFunction = http_request
-    elseif type(httpRequest) == "function" then
-        requestFunction = httpRequest
+    local function addRequest(candidate)
+        if not requestFunction and type(candidate) == "function" then requestFunction = candidate end
+    end
+    addRequest(request)
+    addRequest(http_request)
+    addRequest(httpRequest)
+    if type(syn) == "table" then addRequest(syn.request) end
+    if type(fluxus) == "table" then addRequest(fluxus.request) end
+    if type(krnl) == "table" then addRequest(krnl.request) end
+    if type(http) == "table" then addRequest(http.request) end
+
+    local function getDeviceHwid()
+        local getters = {}
+        local function addGetter(fn)
+            if type(fn) == "function" then table.insert(getters, fn) end
+        end
+        addGetter(gethwid)
+        addGetter(get_hwid)
+        addGetter(getHardwareId)
+        addGetter(gethardwareid)
+        local ok, sharedEnv = pcall(function()
+            return type(getgenv) == "function" and getgenv() or nil
+        end)
+        if ok and type(sharedEnv) == "table" then
+            addGetter(sharedEnv.gethwid)
+            addGetter(sharedEnv.get_hwid)
+            addGetter(sharedEnv.getHardwareId)
+            addGetter(sharedEnv.gethardwareid)
+        end
+        for _, getter in ipairs(getters) do
+            local success, value = pcall(getter)
+            if success and type(value) == "string" then
+                value = value:gsub("^%s+", ""):gsub("%s+$", "")
+                if #value >= 8 and #value <= 256 and not value:find("[%c]") then return value end
+            end
+        end
+        return nil
     end
 
     authRequest = function(path, method, payload, bearer)
@@ -1948,11 +1979,13 @@ do
 
         local ok, response = pcall(requestFunction, options)
         if not ok then return nil, nil, tostring(response) end
-        if type(response) ~= "table" or type(response.Body) ~= "string" then
-            return nil, tonumber(response and response.StatusCode), "Invalid HTTP response"
+        local responseBody = type(response) == "table" and (response.Body or response.body) or nil
+        local responseStatus = type(response) == "table" and tonumber(response.StatusCode or response.Status or response.status_code) or nil
+        if type(responseBody) ~= "string" then
+            return nil, responseStatus, "Invalid HTTP response"
         end
         local decodedOk, decoded = pcall(function()
-            return AuthHttp:JSONDecode(response.Body)
+            return AuthHttp:JSONDecode(responseBody)
         end)
         if not decodedOk or type(decoded) ~= "table" then
             return nil, tonumber(response.StatusCode), "Invalid server response"
@@ -2132,6 +2165,12 @@ do
 
     authButton.MouseButton1Click:Connect(function()
         if authBusy or authPermanent then return end
+        local deviceHwid = getDeviceHwid()
+        if not deviceHwid then
+            setAuthStatus("This executor does not expose a supported HWID provider. Authentication is unavailable.",
+                Color3.fromRGB(255, 105, 105))
+            return
+        end
         local code = string.lower((codeBox.Text or ""):gsub("%s+", ""))
         if #code ~= 64 or not code:match("^[a-f0-9]+$") then
             setAuthStatus("Invalid code format. Paste the 64-character code from your dashboard.",
@@ -2142,7 +2181,7 @@ do
         setAuthStatus("Contacting Hydrogen Auth...", Theme.Sub)
         task.spawn(function()
             local data, statusCode, requestError = authRequest(
-                "/api/v1/client/login", "POST", { code = code }, nil
+                "/api/v1/client/login", "POST", { code = code, hwid = deviceHwid }, nil
             )
             if not data then
                 setAuthBusy(false)
@@ -2157,6 +2196,12 @@ do
                 elseif data.error == "code_expired_or_access_denied" then
                     setAuthStatus("Code invalid or expired. Generate a new code in your dashboard.",
                         Color3.fromRGB(245, 174, 118))
+                elseif data.error == "hwid_mismatch" then
+                    setAuthStatus("This license is linked to another device. Sign in to your web dashboard and reset HWID.",
+                        Color3.fromRGB(245, 174, 118))
+                elseif data.error == "hwid_required" then
+                    setAuthStatus("The server requires a valid device identifier. Check executor compatibility.",
+                        Color3.fromRGB(255, 105, 105))
                 else
                     setAuthStatus("Authentication failed: " .. tostring(data.error),
                         Color3.fromRGB(255, 105, 105))
@@ -2235,7 +2280,7 @@ do
     end)
 
     if type(requestFunction) ~= "function" then
-        setAuthStatus("Solara HTTP request() is required for Hydrogen Auth.", Color3.fromRGB(255, 105, 105))
+        setAuthStatus("This executor does not expose a supported HTTP request function.", Color3.fromRGB(255, 105, 105))
     end
 
     while not Auth.authorized and Screen.Parent do
