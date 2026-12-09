@@ -1719,23 +1719,27 @@ local function pickTarget()
 end
 
 local Theme = {
-	Window = Color3.fromRGB(72, 72, 75),
-	Title = Color3.fromRGB(13, 13, 14),
-	Panel = Color3.fromRGB(24, 24, 25),
-	Elem = Color3.fromRGB(31, 31, 33),
-	Accent = Color3.fromRGB(132, 134, 142),
+	Window = Color3.fromRGB(87, 88, 95),
+	Title = Color3.fromRGB(12, 13, 17),
+	Panel = Color3.fromRGB(20, 20, 20),
+	Elem = Color3.fromRGB(17, 17, 17),
+	Accent = Color3.fromRGB(122, 132, 145),
 	Off = Color3.fromRGB(78, 38, 40),
 	Warn = Color3.fromRGB(92, 72, 34),
-	Text = Color3.fromRGB(216, 216, 220),
-	Sub = Color3.fromRGB(146, 146, 152),
-	Body = Color3.fromRGB(20, 20, 21),
-	Border = Color3.fromRGB(52, 52, 55),
-	Section = Color3.fromRGB(58, 58, 62),
-	TabBorder = Color3.fromRGB(96, 96, 102),
-	TabOn = Color3.fromRGB(37, 37, 39),
-	TabOff = Color3.fromRGB(22, 22, 23),
-	TabOnText = Color3.fromRGB(228, 228, 232),
-	TabOffText = Color3.fromRGB(150, 150, 156),
+	Text = Color3.fromRGB(210, 210, 210),
+	Sub = Color3.fromRGB(161, 161, 166),
+	Body = Color3.fromRGB(20, 20, 22),
+	Border = Color3.fromRGB(51, 51, 53),
+	Section = Color3.fromRGB(154, 157, 174),
+	TabBorder = Color3.fromRGB(43, 43, 45),
+	TabOn = Color3.fromRGB(17, 17, 17),
+	TabOff = Color3.fromRGB(16, 16, 16),
+	TabOnText = Color3.fromRGB(161, 161, 166),
+	TabOffText = Color3.fromRGB(210, 210, 210),
+	Hover = Color3.fromRGB(96, 96, 102),
+	TitleText = Color3.fromRGB(200, 198, 197),
+	SliderTop = Color3.fromRGB(153, 160, 169),
+	SliderBottom = Color3.fromRGB(78, 80, 87),
 	Font = Enum.Font.SourceSans,
 	MinHeight = 28,
 }
@@ -9024,7 +9028,7 @@ do
 	t.Size = UDim2.new(0, 100, 1, 0)
 	t.BackgroundTransparency = 1
 	t.Text = "Hydrogen"
-	Theme.label(t, 17, Theme.Text)
+	Theme.label(t, 17, Theme.TitleText)
 	t.TextXAlignment = Enum.TextXAlignment.Left
 	t.Parent = TitleBar
 end
@@ -9664,7 +9668,7 @@ local function newButton(page)
 	btn.Parent = page.frame
 	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 5)
 	local stroke = Theme.border(btn, Theme.Border)
-	btn.MouseEnter:Connect(function() stroke.Color = Theme.TabBorder end)
+	btn.MouseEnter:Connect(function() stroke.Color = Theme.Hover end)
 	btn.MouseLeave:Connect(function() stroke.Color = btn:GetAttribute("BaseStroke") == "Off" and Theme.Off or Theme.Border end)
 	return btn
 end
@@ -10256,10 +10260,18 @@ local function createSlider(page, text, key, min, max, step, opts)
 	inner.Parent = track
 
 	local fill = Instance.new("Frame")
-	fill.BackgroundColor3 = Theme.Accent
+	fill.BackgroundColor3 = Color3.new(1, 1, 1)
 	fill.BorderSizePixel = 0
 	fill.Active = false
 	fill.Parent = inner
+	local fillGradient = Instance.new("UIGradient")
+	fillGradient.Rotation = 90
+	fillGradient.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Theme.SliderTop),
+		ColorSequenceKeypoint.new(0.5, Theme.Accent),
+		ColorSequenceKeypoint.new(1, Theme.SliderBottom),
+	})
+	fillGradient.Parent = fill
 
 	local decimals = 0
 	local scaledStep = step
@@ -10412,7 +10424,7 @@ local function createKeybind(page, text, key, opts)
 	pad.PaddingLeft = UDim.new(0, 6)
 	pad.PaddingRight = UDim.new(0, 6)
 	pad.Parent = pill
-	pill.MouseEnter:Connect(function() pillStroke.Color = Theme.TabBorder end)
+	pill.MouseEnter:Connect(function() pillStroke.Color = Theme.Hover end)
 	pill.MouseLeave:Connect(function() pillStroke.Color = Theme.Border end)
 	local btn = pill
 	local state = { waiting = false, capturedAt = 0 }
