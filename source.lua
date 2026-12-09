@@ -1719,23 +1719,23 @@ local function pickTarget()
 end
 
 local Theme = {
-	Window = Color3.fromRGB(40, 46, 58),
-	Title = Color3.fromRGB(26, 31, 40),
-	Panel = Color3.fromRGB(17, 21, 28),
-	Elem = Color3.fromRGB(22, 27, 36),
-	Accent = Color3.fromRGB(58, 150, 255),
-	Off = Color3.fromRGB(78, 36, 44),
-	Warn = Color3.fromRGB(96, 70, 30),
-	Text = Color3.fromRGB(190, 214, 240),
-	Sub = Color3.fromRGB(110, 130, 158),
-	Body = Color3.fromRGB(25, 30, 39),
-	Border = Color3.fromRGB(34, 41, 54),
-	Section = Color3.fromRGB(32, 64, 110),
-	TabBorder = Color3.fromRGB(40, 78, 130),
-	TabOn = Color3.fromRGB(25, 30, 39),
-	TabOff = Color3.fromRGB(17, 21, 28),
-	TabOnText = Color3.fromRGB(190, 214, 240),
-	TabOffText = Color3.fromRGB(110, 130, 158),
+	Window = Color3.fromRGB(72, 72, 75),
+	Title = Color3.fromRGB(13, 13, 14),
+	Panel = Color3.fromRGB(24, 24, 25),
+	Elem = Color3.fromRGB(31, 31, 33),
+	Accent = Color3.fromRGB(132, 134, 142),
+	Off = Color3.fromRGB(78, 38, 40),
+	Warn = Color3.fromRGB(92, 72, 34),
+	Text = Color3.fromRGB(216, 216, 220),
+	Sub = Color3.fromRGB(146, 146, 152),
+	Body = Color3.fromRGB(20, 20, 21),
+	Border = Color3.fromRGB(52, 52, 55),
+	Section = Color3.fromRGB(58, 58, 62),
+	TabBorder = Color3.fromRGB(96, 96, 102),
+	TabOn = Color3.fromRGB(37, 37, 39),
+	TabOff = Color3.fromRGB(22, 22, 23),
+	TabOnText = Color3.fromRGB(228, 228, 232),
+	TabOffText = Color3.fromRGB(150, 150, 156),
 	Font = Enum.Font.SourceSans,
 	MinHeight = 28,
 }
@@ -8998,7 +8998,7 @@ do
 	accent.Name = "AccentBorder"
 	accent.Position = UDim2.fromOffset(1, 1)
 	accent.Size = UDim2.new(1, -2, 1, -2)
-	accent.BackgroundColor3 = Theme.Accent
+	accent.BackgroundColor3 = Theme.Title
 	accent.BorderSizePixel = 0
 	accent.Parent = Window
 	Body = Instance.new("Frame")
@@ -9024,7 +9024,7 @@ do
 	t.Size = UDim2.new(0, 100, 1, 0)
 	t.BackgroundTransparency = 1
 	t.Text = "Hydrogen"
-	Theme.label(t, 17, Theme.Accent)
+	Theme.label(t, 17, Theme.Text)
 	t.TextXAlignment = Enum.TextXAlignment.Left
 	t.Parent = TitleBar
 end
