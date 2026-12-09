@@ -1746,8 +1746,8 @@ local Theme = {
 	SectionShade = Color3.fromRGB(70, 74, 85),
 	KeyEmpty = Color3.fromRGB(82, 82, 84),
 	Corner = UDim.new(0, 0),
-	Font = Enum.Font.Code,
-	FontDelta = -1,
+	Font = Enum.Font.SourceSans,
+	FontDelta = 0,
 	MinHeight = 28,
 	chrome = {},
 }
@@ -2575,7 +2575,7 @@ do
             setAuthStatus("Another Hydrogen session is open on this account. Waiting for it to close...", "info")
 
             while Screen.Parent and not Auth.authorized and not Auth.invalid and not gate.destroyed do
-                task.wait(Auth.heartbeatSeconds)
+                task.wait(math.min(Auth.heartbeatSeconds, 3))
                 if not Screen.Parent or gate.destroyed then break end
                 local heartbeatData, heartbeatStatus = authRequest(
                     "/api/v1/client/heartbeat", "POST", nil, Auth.token
