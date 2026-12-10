@@ -9193,7 +9193,7 @@ end
 
 local function buildUI()
 
-local FULL_SIZE = UDim2.fromOffset(640, 490)
+local FULL_SIZE = UDim2.fromOffset(580, math.clamp((workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize.Y or 800) - 100, 420, 660))
 local Window = Instance.new("Frame")
 Window.Name = "Window"
 Window.Size = FULL_SIZE
@@ -9313,10 +9313,10 @@ Content.BackgroundTransparency = 1
 Content.Parent = Body
 do
 	for _, spec in ipairs({
-		{ UDim2.fromOffset(0, -1), UDim2.fromOffset(112, 1), Theme.Section },
-		{ UDim2.fromOffset(0, 0), UDim2.fromOffset(112, 1), Theme.SectionShade },
-		{ UDim2.fromOffset(120, -1), UDim2.new(1, -120, 0, 1), Theme.Section },
-		{ UDim2.fromOffset(120, 0), UDim2.new(1, -120, 0, 1), Theme.SectionShade },
+		{ UDim2.fromOffset(0, -1), UDim2.fromOffset(150, 1), Theme.Section },
+		{ UDim2.fromOffset(0, 0), UDim2.fromOffset(150, 1), Theme.SectionShade },
+		{ UDim2.fromOffset(158, -1), UDim2.new(1, -158, 0, 1), Theme.Section },
+		{ UDim2.fromOffset(158, 0), UDim2.new(1, -158, 0, 1), Theme.SectionShade },
 	}) do
 		local line = Instance.new("Frame")
 		line.Name = "PanelTop"
@@ -9332,8 +9332,8 @@ end
 
 local PagesHolder = Instance.new("Frame")
 PagesHolder.Name = "Pages"
-PagesHolder.Position = UDim2.fromOffset(120, 0)
-PagesHolder.Size = UDim2.new(1, -120, 1, -24)
+PagesHolder.Position = UDim2.fromOffset(158, 0)
+PagesHolder.Size = UDim2.new(1, -158, 1, -24)
 PagesHolder.BackgroundColor3 = Theme.Panel
 PagesHolder.BorderSizePixel = 0
 PagesHolder.ClipsDescendants = true
@@ -9417,7 +9417,7 @@ end
 local function newCategory(name, width)
 	local sidebar = Instance.new("ScrollingFrame")
 	sidebar.Position = UDim2.fromOffset(0, 0)
-	sidebar.Size = UDim2.new(0, 112, 1, -24)
+	sidebar.Size = UDim2.new(0, 150, 1, -24)
 	sidebar.BackgroundColor3 = Theme.Panel
 	sidebar.BorderSizePixel = 0
 	sidebar.ScrollBarThickness = 3
@@ -9564,6 +9564,7 @@ local function newPage(catName, name, advancedPage)
 		local parentSuffix = grp.parent and grp.parent[suffix]
 		if parentSuffix then
 			tb.Size = UDim2.new(1, -22, 0, 18)
+			tb.TextSize = 14 + Theme.FontDelta
 			tb:SetAttribute("SubOf", grp.key .. " " .. parentSuffix)
 			local trunk = Instance.new("Frame")
 			trunk.Name = "Trunk"
@@ -15405,7 +15406,7 @@ Theme.smoothSub = {
 	parent = { ["Smoothing General"] = "Smoothing", ["Smoothing Flick"] = "Smoothing",
 		["Smoothing Adjustment"] = "Smoothing", ["Smoothing Prediction"] = "Smoothing" },
 	label = { ["Smoothing General"] = "General", ["Smoothing Flick"] = "Initial Flick",
-		["Smoothing Adjustment"] = "Adjustment", ["Smoothing Prediction"] = "Prediction" },
+		["Smoothing Adjustment"] = "Flick Adjustment", ["Smoothing Prediction"] = "Prediction" },
 	expander = { Smoothing = true },
 }
 newSidebarGroups("Aim", {
