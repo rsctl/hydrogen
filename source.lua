@@ -11165,7 +11165,7 @@ function Theme.easingEditor(page, opts)
 	local panel = Instance.new("Frame")
 	panel.Name = "Graph"
 	panel.Size = UDim2.new(1, 0, 0, H)
-	panel.BackgroundColor3 = Theme.Well
+	panel.BackgroundColor3 = Theme.Panel
 	panel.BorderSizePixel = 0
 	panel.ClipsDescendants = true
 	panel.Parent = holder
