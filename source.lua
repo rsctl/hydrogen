@@ -1822,6 +1822,8 @@ function Theme.paintTab(btn, selected)
 	btn.TextColor3 = selected and Theme.TabOnText or Theme.TabOffText
 	local seam = btn:FindFirstChild("Seam")
 	if seam then seam.Visible = selected end
+	local mark = btn:FindFirstChild("Mark")
+	if mark then mark.Visible = selected end
 end
 
 function Theme.paintCheck(box, fill, on)
@@ -9405,6 +9407,59 @@ local function newCategory(name, width)
 	Categories[name] = { sidebar = sidebar, button = btn, pages = {}, tabButtons = {}, active = nil, list = {} }
 end
 
+Theme.liveKeys = { A3DEnabled = true, Enabled = true, A3DTriggerBotEnabled = true, WFreecamEnabled = true, WFreecamTeleportOnClick = true }
+
+function Theme.sidebarTab(btn)
+	btn.TextXAlignment = Enum.TextXAlignment.Left
+	btn.TextTruncate = Enum.TextTruncate.AtEnd
+	local pad = Instance.new("UIPadding")
+	pad.PaddingLeft = UDim.new(0, 8)
+	pad.PaddingRight = UDim.new(0, 12)
+	pad.Parent = btn
+	local mark = Instance.new("Frame")
+	mark.Name = "Mark"
+	mark.Position = UDim2.new(0, -8, 0, 0)
+	mark.Size = UDim2.new(0, 2, 1, 0)
+	mark.BackgroundColor3 = Color3.new(1, 1, 1)
+	mark.BorderSizePixel = 0
+	mark.Visible = false
+	mark.ZIndex = 2
+	mark.Parent = btn
+	local gradient = Instance.new("UIGradient")
+	gradient.Rotation = 90
+	gradient.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Theme.SliderTop),
+		ColorSequenceKeypoint.new(0.5, Theme.Accent),
+		ColorSequenceKeypoint.new(1, Theme.SliderBottom),
+	})
+	gradient.Parent = mark
+	local dot = Instance.new("TextLabel")
+	dot.Name = "Dot"
+	dot.AnchorPoint = Vector2.new(0, 0.5)
+	dot.Position = UDim2.new(1, 2, 0.5, 0)
+	dot.Size = UDim2.fromOffset(8, 14)
+	dot.BackgroundTransparency = 1
+	dot.Text = "•"
+	Theme.label(dot, 16, Theme.Accent)
+	dot.Visible = false
+	dot.Parent = btn
+	local stroke = btn:FindFirstChildOfClass("UIStroke")
+	if stroke then
+		btn.MouseEnter:Connect(function() stroke.Color = Theme.Hover end)
+		btn.MouseLeave:Connect(function() stroke.Color = Theme.TabBorder end)
+	end
+end
+
+function Theme.pageModified(page)
+	for _, k in ipairs(page.keys) do
+		local d, v = Defaults[k], Config[k]
+		if d ~= nil and v ~= nil and type(d) ~= "table" and not Theme.liveKeys[k] and v ~= d then
+			if not (type(d) == "number" and type(v) == "number" and math.abs(v - d) < 1e-6) then return true end
+		end
+	end
+	return false
+end
+
 local function newPage(catName, name, advancedPage)
 	local cat = Categories[catName]
 
@@ -9452,13 +9507,14 @@ local function newPage(catName, name, advancedPage)
 		local suffix = string.sub(name, #grp.key + 2)
 		tb.Text = grp.label and grp.label[suffix] or suffix
 		tb.Size = UDim2.new(1, -10, 0, 18)
+		Theme.sidebarTab(tb)
 		local parentSuffix = grp.parent and grp.parent[suffix]
 		if parentSuffix then
 			tb.Size = UDim2.new(1, -22, 0, 18)
 			tb:SetAttribute("SubOf", grp.key .. " " .. parentSuffix)
 			local trunk = Instance.new("Frame")
 			trunk.Name = "Trunk"
-			trunk.Position = UDim2.new(0, -18, 0, -4)
+			trunk.Position = UDim2.new(0, -26, 0, -4)
 			trunk.Size = UDim2.new(0, 1, 1, 4)
 			trunk.BackgroundColor3 = Theme.TabBorder
 			trunk.BorderSizePixel = 0
@@ -9467,14 +9523,14 @@ local function newPage(catName, name, advancedPage)
 		end
 		local stem = Instance.new("Frame")
 		stem.Name = "Stem"
-		stem.Position = UDim2.new(0, -6, 0, -4)
+		stem.Position = UDim2.new(0, -14, 0, -4)
 		stem.Size = UDim2.new(0, 1, 1, 4)
 		stem.BackgroundColor3 = Theme.TabBorder
 		stem.BorderSizePixel = 0
 		stem.Parent = tb
 		local tick = Instance.new("Frame")
 		tick.Name = "Tick"
-		tick.Position = UDim2.new(0, -6, 0.5, 0)
+		tick.Position = UDim2.new(0, -14, 0.5, 0)
 		tick.Size = UDim2.fromOffset(6, 1)
 		tick.BackgroundColor3 = Theme.TabBorder
 		tick.BorderSizePixel = 0
@@ -9519,8 +9575,18 @@ local function newSidebarGroups(catName, defs)
 	cat.groups = groups
 	local function applyGroups()
 		for _, g in ipairs(groups) do
-			g.header.Text = (g.expanded and "- " or "+ ") .. g.title
+			g.header.Text = g.title
 			Theme.paintTab(g.header, g.expanded)
+			local topCount = 0
+			for _, pageName in ipairs(g.pages) do
+				local b = cat.tabButtons[pageName]
+				if b and not b:GetAttribute("SubOf") then topCount += 1 end
+			end
+			if g.info then g.info.Text = topCount .. "  " .. (g.expanded and "-" or "+") end
+			local top = g.header:FindFirstChild("Top")
+			if top then top.BackgroundColor3 = g.expanded and Theme.Section or Theme.TabBorder end
+			local shade = g.header:FindFirstChild("TopShade")
+			if shade then shade.Visible = g.expanded end
 			local hasSubs = {}
 			for _, pageName in ipairs(g.pages) do
 				local b = cat.tabButtons[pageName]
@@ -9636,8 +9702,38 @@ local function newSidebarGroups(catName, defs)
 		header.Name = "Group_" .. def.key
 		header.Size = UDim2.new(1, 0, 0, 20)
 		Theme.tab(header)
+		header.TextXAlignment = Enum.TextXAlignment.Left
 		header.LayoutOrder = g.order
 		header.Parent = cat.sidebar
+		local headerPad = Instance.new("UIPadding")
+		headerPad.PaddingLeft = UDim.new(0, 6)
+		headerPad.PaddingRight = UDim.new(0, 6)
+		headerPad.Parent = header
+		for n, color in ipairs({ Theme.Section, Theme.SectionShade }) do
+			local line = Instance.new("Frame")
+			line.Name = n == 1 and "Top" or "TopShade"
+			line.Position = UDim2.new(0, -6, 0, n - 1)
+			line.Size = UDim2.new(1, 12, 0, 1)
+			line.BackgroundColor3 = color
+			line.BorderSizePixel = 0
+			line.ZIndex = 2
+			line.Parent = header
+		end
+		local info = Instance.new("TextLabel")
+		info.Name = "Info"
+		info.AnchorPoint = Vector2.new(1, 0)
+		info.Position = UDim2.new(1, 0, 0, 0)
+		info.Size = UDim2.new(0, 40, 1, 0)
+		info.BackgroundTransparency = 1
+		info.TextXAlignment = Enum.TextXAlignment.Right
+		Theme.label(info, 14, Theme.Sub)
+		info.Parent = header
+		g.info = info
+		local headerStroke = header:FindFirstChildOfClass("UIStroke")
+		if headerStroke then
+			header.MouseEnter:Connect(function() headerStroke.Color = Theme.Hover end)
+			header.MouseLeave:Connect(function() headerStroke.Color = Theme.TabBorder end)
+		end
 		g.header = header
 		header.MouseButton2Click:Connect(function() Theme.resetMenu(catName, nil, g) end)
 		header.MouseButton1Click:Connect(function()
@@ -15839,6 +15935,27 @@ local function selfDestruct()
 end
 
 -- Settings navigation uses the same collapsible sidebar groups as Aim/Visuals.
+register(function()
+	local cat = Categories[ActiveCategory]
+	if not cat then return end
+	for pageName, b in pairs(cat.tabButtons) do
+		local dot = b:FindFirstChild("Dot")
+		local page = cat.pages[pageName]
+		if dot and page then
+			local changed = Theme.pageModified(page)
+			if not changed then
+				for other, ob in pairs(cat.tabButtons) do
+					if ob:GetAttribute("SubOf") == pageName and cat.pages[other] and Theme.pageModified(cat.pages[other]) then
+						changed = true
+						break
+					end
+				end
+			end
+			dot.Visible = changed
+		end
+	end
+end)
+
 newSidebarGroups(SET, {
 	{ key = "General", title = "General", open = true, seq = { "Interface", "Performance" } },
 	{ key = "Profiles", title = "Configs", open = true, seq = { "Manage", "Included Tabs" },
@@ -16095,6 +16212,7 @@ do
 		"Right-click an option's name to see what it does and to reset it.",
 		"Right-click a tab or category to reset all of it.",
 		"Right-click the config list to create, load or edit configs.",
+		"A dot next to a tab means you changed something in it.",
 	}) do
 		Theme.note(help, "• " .. tip)
 	end
