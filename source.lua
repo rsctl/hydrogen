@@ -15182,7 +15182,7 @@ do
 	})
 
 	createSection(p, "Activation")
-	Theme.keyToggle(p, "Aim Assist", "A3DEnabled", "A3DTrackKey", "A3DMode", { "Toggle", "Hold", "Always", "Flick" }, {
+	Theme.keyToggle(p, "Aim Assist", "A3DEnabled", "A3DTrackKey", "A3DMode", { "Toggle", "Hold", "Always" }, {
 		lock = a3dLocked, mouse = true,
 		onMode = function(mode)
 			A3DTrackHeld = false
@@ -15206,14 +15206,7 @@ do
 				if Flick3DState.source ~= "key" then Flick3DState.finishFlick3D() end
 			end
 		end,
-		desc = "Turns 3D tracking on or off. Toggle: press to switch. Hold: tracks while held, for full control. Always: tracks whenever it's on. Flick: each press does one quick move to the target and clicks, using the Flick Shot settings.",
-	})
-	Theme.keyToggle(p, "Flick Shot", "A3DShotEnabled", "A3DShotKey", nil, nil, {
-		lock = a3dLocked, mouse = true,
-		onChange = function(on)
-			if not on and Flick3DState.source == "key" then Flick3DState.finishFlick3D() end
-		end,
-		desc = "A second activation that works together with the mode above. Each press of its key does one quick move onto the target and clicks, using its own Flick Shot settings, while your normal tracking keeps its own settings.",
+		desc = "Turns 3D tracking on or off. Toggle: press to switch. Hold: tracks while held, for full control. Always: tracks whenever it's on. For one quick move and click, use Flick Shot.",
 	})
 	createCycle(p, "Aim Method", "A3DTrackingMethod", { "Mouse Move", "Camera" }, {
 		lock = Theme.only3D, lockText = "3D only", showLocked = true,
@@ -15649,7 +15642,16 @@ end
 
 do
 	local p = newPage(A3D, "3D Flick Shot")
-	local function used() return Config.A3DShotEnabled or Config.A3DMode == "Flick" end
+	local function used() return Config.A3DShotEnabled end
+	createSection(p, "Activation")
+	Theme.keyToggle(p, "Flick Shot", "A3DShotEnabled", "A3DShotKey", nil, nil, {
+		lock = a3dLocked, mouse = true,
+		onChange = function(on)
+			if not on and Flick3DState.source == "key" then Flick3DState.finishFlick3D() end
+		end,
+		desc = "Works together with the Aim Assist activation mode. Each press of its key does one quick move onto the target and clicks, using its own Flick Shot settings, while your normal tracking keeps its own settings.",
+	})
+
 	local function off() return not used() end
 	local function offExp() return off() or Config.A3DShotSmoothMode ~= "Exponential" end
 	local function offFactor() return off() or Config.A3DShotSmoothMode ~= "Factor" end
@@ -16332,7 +16334,7 @@ do
 		end
 		for k, encoded in pairs(profile.values) do
 			local v = decode(encoded)
-			if k == "A3DMode" and v == "Click" then v = "Flick" end
+			if k == "A3DMode" and (v == "Click" or v == "Flick") then v = "Toggle" end
 			if k == "AimMode" and v == "Click" then v = "Toggle" end
 			if compatible(k, v) then pending[k] = v else table.insert(skipped, tostring(k)) end
 		end
