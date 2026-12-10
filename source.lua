@@ -11108,7 +11108,7 @@ function Theme.easingEditor(page, opts)
 	local panel = Instance.new("Frame")
 	panel.Name = "Graph"
 	panel.Size = UDim2.new(1, 0, 0, H)
-	panel.BackgroundColor3 = Color3.fromRGB(8, 8, 9)
+	panel.BackgroundColor3 = Theme.Well
 	panel.BorderSizePixel = 0
 	panel.ClipsDescendants = true
 	panel.Parent = holder
@@ -11132,7 +11132,7 @@ function Theme.easingEditor(page, opts)
 	for i = 0, 8 do
 		local major = i % 2 == 0
 		local edge = i == 0 or i == 8
-		local color = edge and Theme.WellLine or (major and Color3.fromRGB(27, 27, 30) or Color3.fromRGB(17, 17, 19))
+		local color = edge and Theme.Border or (major and Theme.Border or Theme.FrameLine)
 		local v = line(plot, color)
 		v.Position = UDim2.fromScale(i / 8, 0.5)
 		v.Size = UDim2.new(0, 1, 1, 0)
@@ -11146,7 +11146,7 @@ function Theme.easingEditor(page, opts)
 		c.AnchorPoint = Vector2.new(0, 1)
 		c.Position = UDim2.fromScale((i - 1) / N, 1)
 		c.BackgroundColor3 = Theme.Accent
-		c.BackgroundTransparency = 0.82
+		c.BackgroundTransparency = 0.72
 		c.BorderSizePixel = 0
 		c.ZIndex = 2
 		c.Parent = plot
@@ -11278,7 +11278,7 @@ function Theme.easingEditor(page, opts)
 		presetTag.Text = Config.A3DEasePreset
 		rangeTag.Text = tostring(math.floor(Config.A3DEaseRange + 0.5)) .. " px"
 		readout.Text = ("cubic-bezier(%.2f, %.2f, %.2f, %.2f)"):format(x1, y1, x2, y2)
-		panel.BackgroundTransparency = enabled and 0 or 0.4
+		panel.BackgroundTransparency = 0
 		for _, seg in ipairs(segs) do seg.BackgroundTransparency = enabled and 0 or 0.5 end
 	end
 	plot:GetPropertyChangedSignal("AbsoluteSize"):Connect(render)
@@ -17142,13 +17142,13 @@ do
 		for name in pairs(state.picked) do if not table.find(names, name) then state.picked[name] = nil end end
 		syncSelectors()
 	end
-	local function profileJson()
+	local function profileJson(all)
 		local tabs, values = {}, {}
 		local function add(k) if Defaults[k] ~= nil then local v = encode(Config[k]); if v ~= nil then values[k] = v end end end
 		for _, c in ipairs(order) do
 			local cat = Categories[c]
 			if cat then for _, name in ipairs(cat.list) do
-				if state.tabs[id(c, name)] then
+				if all or state.tabs[id(c, name)] then
 					tabs[c] = tabs[c] or {}; tabs[c][profileName(c, name)] = true
 					for _, k in ipairs(cat.pages[name].keys) do add(k) end
 				end
@@ -17182,8 +17182,8 @@ do
 		if not ok then report("Read failed: " .. tostring(raw), true); return end
 		return raw
 	end
-	local function loadProfile(name)
-		local raw = readProfile(name); if not raw then return end
+	local function loadProfile(name, rawOverride, quiet)
+		local raw = rawOverride or readProfile(name); if not raw then return end
 		local profile = parse(raw); if not profile then return end
 		local pending, skipped = {}, {}
 		local legacy = type(profile.activation) == "table" and profile.activation.A3D or nil
@@ -17209,7 +17209,7 @@ do
 			stop3DSeed(); clear3DCache()
 		end
 		if pending.WFreecamEnabled ~= nil then WorldState.setFreecam(Config.WFreecamEnabled) end
-		if type(profile.tabs) == "table" then
+		if type(profile.tabs) == "table" and not quiet then
 			for _, c in ipairs(order) do local cat = Categories[c]; if cat then
 				for _, name in ipairs(cat.list) do local key = id(c, name); if state.rows[key] then
 					local saved = profile.tabs[c]; state.tabs[key] = type(saved) == "table" and (saved[profileName(c, name)] == true or saved[name] == true); state.rows[key]()
@@ -17973,6 +17973,179 @@ do
 		for _, included in pairs(state.tabs) do total += 1; if included then n += 1 end end
 		selectionButton.Text = ("Included Tabs  (%d/%d) >"):format(n, total)
 	end, p)
+
+	local auto = {
+		folder = "Logic/GameConfigs",
+		settingsPath = "Logic/AutoConfig.json",
+		enabled = true,
+		gameId = (game.GameId ~= 0 and game.GameId) or game.PlaceId,
+		name = "Place " .. tostring(game.PlaceId),
+		state = "Not saved yet",
+	}
+	auto.path = auto.folder .. "/" .. tostring(auto.gameId) .. ".json"
+	local function autoReadSettings()
+		if type(readfile) ~= "function" then return end
+		local ok, raw = pcall(readfile, auto.settingsPath)
+		if not ok or type(raw) ~= "string" then return end
+		local okJson, data = pcall(function() return http:JSONDecode(raw) end)
+		if okJson and type(data) == "table" and type(data.enabled) == "boolean" then auto.enabled = data.enabled end
+	end
+	local function autoWriteSettings()
+		if type(writefile) ~= "function" then return end
+		pcall(makefolder, "Logic")
+		pcall(writefile, auto.settingsPath, http:JSONEncode({ enabled = auto.enabled }))
+	end
+	local function autoExists()
+		if type(isfile) == "function" then
+			local ok, yes = pcall(isfile, auto.path)
+			if ok then return yes == true end
+		end
+		local ok, raw = pcall(readfile, auto.path)
+		return ok and type(raw) == "string" and raw ~= ""
+	end
+	local function autoSave(manual)
+		if not ensure() then return false end
+		pcall(makefolder, auto.folder)
+		local raw = profileJson(true)
+		if not raw then return false end
+		local ok, data = pcall(function() return http:JSONDecode(raw) end)
+		if not ok or type(data) ~= "table" then return false end
+		data.game = { gameId = auto.gameId, placeId = game.PlaceId, name = auto.name }
+		local encoded, final = pcall(function() return http:JSONEncode(data) end)
+		if not encoded then return false end
+		local written = pcall(writefile, auto.path, final)
+		if written then
+			auto.state = "Saved " .. os.date("%H:%M:%S")
+			if manual then report("Game config saved: " .. auto.name) end
+		else
+			report("Could not save the game config.", true)
+		end
+		UIDirty = true
+		return written
+	end
+	local function autoSnapshot()
+		local snap = {}
+		for k, v in pairs(Config) do
+			if Defaults[k] ~= nil and not Theme.liveKeys[k] and type(v) ~= "table" then snap[k] = v end
+		end
+		auto.snapshot = snap
+	end
+	local function autoChanged()
+		local snap = auto.snapshot
+		if not snap then return false end
+		for k, v in pairs(snap) do
+			local now = Config[k]
+			if now ~= v and not (type(now) == "number" and type(v) == "number" and math.abs(now - v) < 1e-9) then return true end
+		end
+		return false
+	end
+	local function autoLoad(manual)
+		if type(readfile) ~= "function" then return false end
+		local ok, raw = pcall(readfile, auto.path)
+		if not ok or type(raw) ~= "string" or raw == "" then
+			if manual then report("No game config saved for " .. auto.name .. " yet.", true) end
+			return false
+		end
+		loadProfile(nil, raw, true)
+		auto.state = manual and "Loaded" or "Loaded automatically"
+		report((manual and "Game config loaded: " or "Auto-loaded game config: ") .. auto.name)
+		autoSnapshot()
+		UIDirty = true
+		return true
+	end
+	autoReadSettings()
+	task.spawn(function()
+		local ok, info = pcall(function() return game:GetService("MarketplaceService"):GetProductInfo(game.PlaceId) end)
+		if ok and type(info) == "table" and type(info.Name) == "string" and info.Name ~= "" then
+			auto.name = info.Name
+			UIDirty = true
+		end
+	end)
+
+	p = Theme.groupBox(root, root, "Game Config")
+	Theme.note(p, "Saves your settings for this experience by itself the first time you change something here, and loads them again every time you join it.", Theme.Sub)
+	local autoRow = Instance.new("TextButton")
+	autoRow.Size = UDim2.new(1, 0, 0, 18); autoRow.BackgroundTransparency = 1
+	autoRow.BorderSizePixel = 0; autoRow.Text = ""; autoRow.AutoButtonColor = false
+	autoRow.LayoutOrder = nextOrder(p); autoRow.Parent = p.frame
+	local autoBox = Instance.new("Frame")
+	autoBox.Position = UDim2.fromOffset(0, 3); autoBox.Size = UDim2.fromOffset(12, 12)
+	autoBox.BorderSizePixel = 0; autoBox.Parent = autoRow
+	local autoFill = Instance.new("Frame")
+	autoFill.Position = UDim2.fromOffset(1, 1); autoFill.Size = UDim2.fromOffset(10, 10)
+	autoFill.BorderSizePixel = 0; autoFill.Parent = autoBox
+	local autoText = Instance.new("TextLabel")
+	autoText.Position = UDim2.fromOffset(20, 0); autoText.Size = UDim2.new(1, -20, 1, 0)
+	autoText.BackgroundTransparency = 1; autoText.TextXAlignment = Enum.TextXAlignment.Left
+	autoText.Text = "Auto Game Config"; Theme.label(autoText, 15, Theme.Text); autoText.Parent = autoRow
+	local gameLine = Theme.note(p, "", Theme.Text)
+	local stateLine = Theme.note(p, "", Theme.Sub)
+	register(function()
+		Theme.paintCheck(autoBox, autoFill, auto.enabled)
+		gameLine.Text = auto.name .. "   (ID " .. tostring(auto.gameId) .. ")"
+		stateLine.Text = (auto.enabled and "" or "Auto save and load are off. ") .. auto.state
+	end, p)
+	autoRow.MouseButton1Click:Connect(function()
+		auto.enabled = not auto.enabled
+		autoWriteSettings()
+		if auto.enabled then autoSnapshot() end
+		report(auto.enabled and "Auto Game Config is on." or "Auto Game Config is off.")
+		UIDirty = true
+	end)
+	local gameRow = Instance.new("Frame")
+	gameRow.Size = UDim2.new(1, 0, 0, 24); gameRow.BackgroundTransparency = 1
+	gameRow.LayoutOrder = nextOrder(p); gameRow.Parent = p.frame
+	local gameButtons = {
+		action("Save Now", Theme.Accent, function() autoSave(true) end),
+		action("Load", Theme.Elem, function() autoLoad(true) end),
+		action("Save As Profile", Theme.Elem, function()
+			local raw = profileJson(true)
+			if raw and ensure() then
+				local name = uniqueName(auto.name)
+				if write(name, raw) then report("Saved as profile: " .. name) end
+			end
+		end),
+		action("Delete", Theme.Elem, function()
+			if type(delfile) == "function" and autoExists() and pcall(delfile, auto.path) then
+				auto.state = "Not saved yet"
+				report("Game config deleted for " .. auto.name)
+			else
+				report("No game config to delete.", true)
+			end
+			UIDirty = true
+		end),
+	}
+	for i, btn in ipairs(gameButtons) do
+		btn.Size = UDim2.new(0.25, -3, 1, 0)
+		btn.Position = UDim2.new((i - 1) * 0.25, i - 1, 0, 0)
+		btn.Parent = gameRow
+	end
+
+	task.defer(function()
+		if auto.enabled and autoExists() then
+			autoLoad(false)
+		else
+			if autoExists() then auto.state = "Saved earlier" end
+		end
+		task.wait(3)
+		autoSnapshot()
+		local pendingSince
+		while Screen.Parent do
+			task.wait(1)
+			if auto.enabled and auto.snapshot then
+				if autoChanged() then
+					pendingSince = pendingSince or clock()
+					autoSnapshot()
+				end
+				if pendingSince and clock() - pendingSince >= 1.5 then
+					pendingSince = nil
+					autoSave(false)
+				end
+			else
+				pendingSince = nil
+			end
+		end
+	end)
 
 	p = newPage(SET, "Profiles Included Tabs")
 	Theme.settingsHeader(p, "Included Tabs", "Choose which settings are saved. Activation keys and modes are always included.")
