@@ -16188,7 +16188,7 @@ do
 		end
 	end
 	local function profileList(listHeight)
-		label("Right-click a config for options, or empty space to create one. Ctrl/Shift-click or drag on empty space to select several. Hold a config to move it.")
+		label("Right-click a config for its options, or empty space to create one. Drag on empty space or Ctrl/Shift-click to select several. Hold a config to move it.")
 		local holder = Instance.new("Frame")
 		holder.Name = "ProfileListHolder"
 		holder.Size = UDim2.new(1, 0, 0, listHeight)
@@ -16235,6 +16235,15 @@ do
 				obj = obj.Parent
 			end
 			return obj ~= nil and (not obj:IsA("ScreenGui") or obj.Enabled)
+		end
+		local function pointer()
+			local m = UserInputService:GetMouseLocation()
+			local inset = GuiService:GetGuiInset()
+			return Vector2.new(m.X - inset.X, m.Y - inset.Y)
+		end
+		local function screenPoint()
+			local m, origin = pointer(), Screen.AbsolutePosition
+			return Vector2.new(m.X - origin.X, m.Y - origin.Y)
 		end
 		local function inside(obj, m)
 			local pos, size = obj.AbsolutePosition, obj.AbsoluteSize
@@ -16371,7 +16380,7 @@ do
 				box.Position = UDim2.fromOffset(math.max(x, 4), math.max(y, 4))
 			end)
 		end
-		local function openJsonDialog()
+		local function openJsonDialog(target)
 			closeMenu(); closeDialog()
 			local shade = Instance.new("TextButton")
 			shade.Name = "ProfileJsonDialog"
@@ -16433,19 +16442,30 @@ do
 				b.MouseButton1Click:Connect(callback)
 				return b
 			end
-			text("TextLabel", UDim2.fromOffset(10, 4), UDim2.new(1, -40, 0, 20), "Add Config from JSON", 15, Theme.TitleText)
+			text("TextLabel", UDim2.fromOffset(10, 4), UDim2.new(1, -40, 0, 20), target and "Update Config from JSON" or "Add Config from JSON", 15, Theme.TitleText)
 			local close = button(UDim2.new(1, -28, 0, 5), UDim2.fromOffset(20, 18), "×", Theme.Elem, closeDialog)
 			close.TextXAlignment = Enum.TextXAlignment.Center
-			text("TextLabel", UDim2.fromOffset(10, 30), UDim2.new(1, -20, 0, 16), "Config name", 13, Theme.Sub)
-			local nameBox = field(UDim2.fromOffset(10, 48), UDim2.new(1, -20, 0, 24), uniqueName("ImportedConfig"), "ConfigName")
+			text("TextLabel", UDim2.fromOffset(10, 30), UDim2.new(1, -20, 0, 16), target and "Config" or "Config name", 13, Theme.Sub)
+			local nameBox = field(UDim2.fromOffset(10, 48), UDim2.new(1, -20, 0, 24), target or uniqueName("ImportedConfig"), "ConfigName")
+			if target then nameBox.TextEditable = false; nameBox.TextColor3 = Theme.Sub end
 			text("TextLabel", UDim2.fromOffset(10, 78), UDim2.new(1, -20, 0, 16), "JSON", 13, Theme.Sub)
 			local jsonBox = field(UDim2.fromOffset(10, 96), UDim2.new(1, -20, 0, 140), "", "Paste the config JSON here...")
 			jsonBox.MultiLine = true; jsonBox.TextWrapped = true
 			jsonBox.TextYAlignment = Enum.TextYAlignment.Top; jsonBox.TextSize = 13
 			local message = text("TextLabel", UDim2.fromOffset(10, 240), UDim2.new(1, -20, 0, 18), "", 13, Color3.fromRGB(245, 174, 118))
 			message.TextTruncate = Enum.TextTruncate.AtEnd
-			button(UDim2.fromOffset(10, 262), UDim2.new(0.5, -13, 0, 24), "Add Config", Theme.Accent, function()
+			button(UDim2.fromOffset(10, 262), UDim2.new(0.5, -13, 0, 24), target and "Update Config" or "Add Config", Theme.Accent, function()
 				if not ensure() then message.Text = state.statusText; return end
+				if target then
+					if not parse(jsonBox.Text) then message.Text = "Invalid Logic JSON profile."; return end
+					if write(target, jsonBox.Text) then
+						closeDialog()
+						report("Updated from JSON: " .. target)
+					else
+						message.Text = state.statusText
+					end
+					return
+				end
 				local name = sanitize(nameBox.Text)
 				if name == "" or exists(name) then message.Text = "Use a new valid config name."; return end
 				if not parse(jsonBox.Text) then message.Text = "Invalid Logic JSON profile."; return end
@@ -16463,13 +16483,18 @@ do
 			if not state.picked[name] then selectOnly(name); syncSelectors() end
 			local names = pickedList()
 			local multi = #names > 1
-			local confirm = false
 			buildMenu(m, multi and (#names .. " configs selected") or name, {
 				{ "Load", function()
 					closeMenu(); selectOnly(name); syncSelectors(); loadProfile(name)
 				end },
-				{ "Select", function()
-					closeMenu(); selectOnly(name); syncSelectors(); selectionReport()
+				{ "Update", function()
+					closeMenu(); updateProfile(name)
+				end },
+				{ "Update from JSON", function()
+					openJsonDialog(name)
+				end },
+				{ "Copy JSON", function()
+					closeMenu(); copyJson(name)
 				end },
 				{ "Rename", function()
 					closeMenu(); startRename(name)
@@ -16477,17 +16502,10 @@ do
 				{ multi and ("Duplicate (" .. #names .. ")") or "Duplicate", function()
 					closeMenu(); duplicateProfiles(multi and names or { name })
 				end },
-				{ "Copy JSON", function()
-					closeMenu(); copyJson(name)
+				{ "Select", function()
+					closeMenu(); selectOnly(name); syncSelectors(); selectionReport()
 				end },
-				{ "Update", function()
-					closeMenu(); updateProfile(name)
-				end },
-				{ multi and ("Delete (" .. #names .. ")") or "Delete", function(item)
-					if not confirm then
-						confirm = true; item.Text = "Confirm Delete"; item.BackgroundColor3 = Theme.Off
-						return
-					end
+				{ multi and ("Delete (" .. #names .. ")") or "Delete", function()
 					closeMenu(); deleteProfiles(multi and names or { name })
 				end },
 			})
@@ -16533,18 +16551,42 @@ do
 				local ctrl, shift = modifiers()
 				if ctrl or shift then clickSelect(name, ctrl, shift); render(); return end
 				local token = {}
-				drag = { name = name, active = false, moved = false, token = token }
+				local m, pos = pointer(), button.AbsolutePosition
+				drag = { name = name, active = false, moved = false, token = token, gx = m.X - pos.X, gy = m.Y - pos.Y }
 				task.delay(0.22, function()
 					if drag and drag.token == token then
 						if not state.picked[name] then selectOnly(name); syncSelectors() end
 						drag.active = true
+						local count = #pickedList()
+						local size = button.AbsoluteSize
+						local ghost = Instance.new("Frame")
+						ghost.Name = "ProfileDragGhost"
+						ghost.Size = UDim2.fromOffset(size.X, size.Y)
+						ghost.BackgroundColor3 = Theme.Elem
+						ghost.BorderSizePixel = 0
+						ghost.ZIndex = 140
+						Instance.new("UICorner", ghost).CornerRadius = Theme.Corner
+						Theme.border(ghost, Theme.Accent)
+						local ghostBar = Instance.new("Frame")
+						ghostBar.Size = UDim2.new(0, 2, 1, 0); ghostBar.BackgroundColor3 = Theme.Accent
+						ghostBar.BorderSizePixel = 0; ghostBar.ZIndex = 141; ghostBar.Parent = ghost
+						local ghostText = Instance.new("TextLabel")
+						ghostText.Position = UDim2.fromOffset(8, 0); ghostText.Size = UDim2.new(1, -12, 1, 0)
+						ghostText.BackgroundTransparency = 1; ghostText.TextXAlignment = Enum.TextXAlignment.Left
+						ghostText.TextTruncate = Enum.TextTruncate.AtEnd
+						ghostText.Text = count > 1 and (name .. "  +" .. (count - 1)) or name
+						Theme.label(ghostText, 14, Theme.Text); ghostText.ZIndex = 141; ghostText.Parent = ghost
+						local at = screenPoint()
+						ghost.Position = UDim2.fromOffset(at.X - drag.gx, at.Y - drag.gy)
+						ghost.Parent = Screen
+						drag.ghost = ghost
 						render()
 					end
 				end)
 			end)
 			button.MouseButton2Click:Connect(function()
 				local name = state.files[i]
-				if name then openItemMenu(name, UserInputService:GetMouseLocation()) end
+				if name then openItemMenu(name, screenPoint()) end
 			end)
 			return r
 		end
@@ -16557,9 +16599,10 @@ do
 				r.button.Visible = true
 				r.text.Text = name
 				r.text.TextColor3 = picked and Theme.Text or Theme.Sub
+				r.text.TextTransparency = dragging and 0.6 or 0
 				r.bar.Visible = state.selected == name
 				r.button.BackgroundTransparency = (picked or r.hover) and 0 or 1
-				r.button.BackgroundColor3 = dragging and Theme.Border or Theme.Elem
+				r.button.BackgroundColor3 = dragging and Theme.Well or Theme.Elem
 				r.stroke.Enabled = picked
 				r.stroke.Color = dragging and Theme.Accent or Theme.Border
 			end
@@ -16613,13 +16656,13 @@ do
 			local kind = input.UserInputType
 			if kind ~= Enum.UserInputType.MouseButton1 and kind ~= Enum.UserInputType.MouseButton2 then return end
 			if menu or dialog or not shown(holder) then return end
-			local m = UserInputService:GetMouseLocation()
+			local m = pointer()
 			if not inside(holder, m) then return end
 			for j = 1, #state.files do
 				local r = rows[j]
 				if r and inside(r.button, m) then return end
 			end
-			if kind == Enum.UserInputType.MouseButton2 then openSpaceMenu(m); return end
+			if kind == Enum.UserInputType.MouseButton2 then openSpaceMenu(screenPoint()); return end
 			local ctrl = modifiers()
 			local base = {}
 			if ctrl then for name in pairs(state.picked) do base[name] = true end
@@ -16629,13 +16672,17 @@ do
 		end)
 		bind(UserInputService.InputChanged, function(input)
 			if input.UserInputType ~= Enum.UserInputType.MouseMovement then return end
-			local m = UserInputService:GetMouseLocation()
+			local m = pointer()
 			if marquee then
 				autoScroll(m.Y)
 				updateMarquee(m)
 				return
 			end
 			if not (drag and drag.active) then return end
+			if drag.ghost then
+				local at = screenPoint()
+				drag.ghost.Position = UDim2.fromOffset(at.X - drag.gx, at.Y - drag.gy)
+			end
 			autoScroll(m.Y)
 			local to = 1
 			for j = 1, #state.files do
@@ -16669,6 +16716,7 @@ do
 			if not drag then return end
 			local d = drag
 			drag = nil
+			if d.ghost then d.ghost:Destroy() end
 			if d.active then
 				if d.moved then saveOrder(); report("Order saved.") end
 			elseif table.find(state.files, d.name) then
@@ -16685,40 +16733,6 @@ do
 	local left, right
 	p = Theme.groupBox(root, root, "Saved Profiles")
 	profileList(220)
-	local buttonRow = Instance.new("Frame")
-	buttonRow.Size = UDim2.new(1, 0, 0, 24); buttonRow.BackgroundTransparency = 1
-	buttonRow.LayoutOrder = nextOrder(p); buttonRow.Parent = p.frame
-	local deleteArmed = nil
-	local rowButtons = {
-		action("Load", Theme.Accent, function() loadProfile(state.selected) end),
-		action("Update", Theme.Elem, function() updateProfile(state.selected) end),
-		action("Delete", Theme.Elem, function() end),
-		action("Refresh", Theme.Elem, refreshFiles),
-	}
-	local deleteButton = rowButtons[3]
-	deleteButton.MouseButton1Click:Connect(function()
-		local names = pickedList()
-		if #names == 0 then report("Select a config first.", true); return end
-		if not deleteArmed then
-			local token = {}
-			deleteArmed = token
-			deleteButton.Text = #names > 1 and ("Confirm (" .. #names .. ")") or "Confirm"
-			deleteButton.BackgroundColor3 = Theme.Off
-			task.delay(3, function()
-				if deleteArmed == token then
-					deleteArmed = nil; deleteButton.Text = "Delete"; deleteButton.BackgroundColor3 = Theme.Elem
-				end
-			end)
-			return
-		end
-		deleteArmed = nil; deleteButton.Text = "Delete"; deleteButton.BackgroundColor3 = Theme.Elem
-		deleteProfiles(names)
-	end)
-	for i, btn in ipairs(rowButtons) do
-		btn.Size = UDim2.new(0.25, -3, 1, 0)
-		btn.Position = UDim2.new((i - 1) * 0.25, i - 1, 0, 0)
-		btn.Parent = buttonRow
-	end
 	local selectionButton = action("Included Tabs", Theme.Elem, function() selectTab(SET, "Profiles Included Tabs") end)
 	register(function()
 		local n, total = 0, 0
