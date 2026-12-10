@@ -2242,7 +2242,7 @@ do
             TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 57,
         }, holder), 15, Theme.Text)
         if secret then
-            input.Position = UDim2.fromOffset(24, 0)
+            input.Position = UDim2.fromOffset(6, 0)
             input.Size = UDim2.new(1, -30, 1, 0)
             input.TextTransparency = 1
             input.PlaceholderText = ""
@@ -2251,7 +2251,7 @@ do
                 TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 56,
             }, holder), 15, Theme.Text)
             local eye = mk("TextButton", {
-                Name = "Eye", Position = UDim2.fromOffset(3, 0), Size = UDim2.fromOffset(18, 22),
+                Name = "Eye", AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -3, 0, 0), Size = UDim2.fromOffset(18, 22),
                 BackgroundTransparency = 1, BorderSizePixel = 0, Text = "", AutoButtonColor = false, Selectable = false, ZIndex = 58,
             }, holder)
             local lid = mk("Frame", {
