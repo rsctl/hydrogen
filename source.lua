@@ -9317,6 +9317,7 @@ local function newCategory(name, width)
 	seam.Parent = btn
 	btn.Parent = CatBar
 	btn.MouseButton1Click:Connect(function() selectCategory(name) end)
+	btn.MouseButton2Click:Connect(function() Theme.resetMenu(name) end)
 
 	Categories[name] = { sidebar = sidebar, button = btn, pages = {}, tabButtons = {}, active = nil, list = {} }
 end
@@ -9416,6 +9417,7 @@ local function newPage(catName, name, advancedPage)
 		selectTab(catName, target)
 	end)
 	cat.tabButtons[name] = tb
+	tb.MouseButton2Click:Connect(function() Theme.resetMenu(catName, name) end)
 	if cat.applyGroups then cat.applyGroups() end
 
 	if not cat.active then cat.active = name end
@@ -9554,6 +9556,7 @@ local function newSidebarGroups(catName, defs)
 		header.LayoutOrder = g.order
 		header.Parent = cat.sidebar
 		g.header = header
+		header.MouseButton2Click:Connect(function() Theme.resetMenu(catName, nil, g) end)
 		header.MouseButton1Click:Connect(function()
 			Theme.closeDD()
 			Theme.closeDropdown()
@@ -15818,6 +15821,117 @@ function Theme.groupBox(page, column, title)
 	return setmetatable({ frame = inner, order = 0, title = head, box = box }, { __index = page })
 end
 
+function Theme.screenPoint()
+	local m = UserInputService:GetMouseLocation()
+	local inset = GuiService:GetGuiInset()
+	local origin = Screen.AbsolutePosition
+	return Vector2.new(m.X - inset.X - origin.X, m.Y - inset.Y - origin.Y)
+end
+
+function Theme.closeContextMenu()
+	local menu = Theme.activeMenu
+	Theme.activeMenu = nil
+	if menu then menu:Destroy() end
+end
+
+function Theme.contextMenu(at, title, specs)
+	Theme.closeContextMenu()
+	local blocker = Instance.new("TextButton")
+	blocker.Name = "ContextMenu"
+	blocker.Size = UDim2.fromScale(1, 1)
+	blocker.BackgroundTransparency = 1; blocker.BorderSizePixel = 0
+	blocker.Text = ""; blocker.AutoButtonColor = false; blocker.Selectable = false
+	blocker.ZIndex = 150
+	blocker.Parent = Screen
+	blocker.MouseButton1Click:Connect(Theme.closeContextMenu)
+	blocker.MouseButton2Click:Connect(Theme.closeContextMenu)
+	Theme.activeMenu = blocker
+	local box = Instance.new("TextButton")
+	box.Position = UDim2.fromOffset(at.X + 2, at.Y + 2)
+	box.Size = UDim2.fromOffset(160, 0); box.AutomaticSize = Enum.AutomaticSize.Y
+	box.BackgroundColor3 = Theme.Body; box.BorderSizePixel = 0
+	box.Text = ""; box.AutoButtonColor = false; box.Selectable = false
+	box.ZIndex = 151
+	box.Parent = blocker
+	Instance.new("UICorner", box).CornerRadius = Theme.Corner
+	Theme.border(box, Theme.Window)
+	for n, color in ipairs({ Theme.Section, Theme.SectionShade }) do
+		local line = Instance.new("Frame")
+		line.Position = UDim2.fromOffset(0, n - 1); line.Size = UDim2.new(1, 0, 0, 1)
+		line.BackgroundColor3 = color; line.BorderSizePixel = 0; line.ZIndex = 153; line.Parent = box
+	end
+	local layout = Instance.new("UIListLayout")
+	layout.SortOrder = Enum.SortOrder.LayoutOrder; layout.Padding = UDim.new(0, 3); layout.Parent = box
+	local pad = Instance.new("UIPadding")
+	pad.PaddingTop = UDim.new(0, 5); pad.PaddingBottom = UDim.new(0, 5)
+	pad.PaddingLeft = UDim.new(0, 5); pad.PaddingRight = UDim.new(0, 5); pad.Parent = box
+	local head = Instance.new("TextLabel")
+	head.Size = UDim2.new(1, 0, 0, 16); head.BackgroundTransparency = 1
+	head.Text = title; head.TextXAlignment = Enum.TextXAlignment.Left
+	head.TextTruncate = Enum.TextTruncate.AtEnd
+	Theme.label(head, 13, Theme.Sub); head.ZIndex = 152; head.LayoutOrder = 0; head.Parent = box
+	for order, spec in ipairs(specs) do
+		local item = Instance.new("TextButton")
+		item.Size = UDim2.new(1, 0, 0, 20)
+		item.BackgroundColor3 = Theme.Elem; item.BorderSizePixel = 0
+		item.AutoButtonColor = false; item.Selectable = false
+		item.Text = spec[1]; item.TextXAlignment = Enum.TextXAlignment.Left
+		Theme.label(item, 14, Theme.Text)
+		item.ZIndex = 152; item.LayoutOrder = order; item.Parent = box
+		Instance.new("UICorner", item).CornerRadius = Theme.Corner
+		local itemPad = Instance.new("UIPadding"); itemPad.PaddingLeft = UDim.new(0, 6); itemPad.Parent = item
+		local stroke = Theme.border(item, Theme.Border)
+		item.MouseEnter:Connect(function() stroke.Color = Theme.Hover end)
+		item.MouseLeave:Connect(function() stroke.Color = Theme.Border end)
+		item.MouseButton1Click:Connect(function() spec[2](item) end)
+	end
+	task.defer(function()
+		if Theme.activeMenu ~= blocker or not box.Parent then return end
+		local view = Screen.AbsoluteSize
+		local x = math.min(at.X + 2, view.X - box.AbsoluteSize.X - 4)
+		local y = math.min(at.Y + 2, view.Y - box.AbsoluteSize.Y - 4)
+		box.Position = UDim2.fromOffset(math.max(x, 4), math.max(y, 4))
+	end)
+	return blocker
+end
+
+function Theme.resetMenu(catName, pageName, group)
+	local cat = Categories[catName]
+	if not cat then return end
+	local pages, title = {}, catName
+	if group then
+		pages = group.pages
+		title = catName .. " / " .. group.title
+	elseif pageName then
+		table.insert(pages, pageName)
+		for other, b in pairs(cat.tabButtons) do
+			if b:GetAttribute("SubOf") == pageName then table.insert(pages, other) end
+		end
+		local b = cat.tabButtons[pageName]
+		local shownName = b and (b.Text:gsub("^[%+%-] ", "")) or pageName
+		title = catName .. " / " .. shownName
+	else
+		pages = cat.list
+	end
+	local keys, seen = {}, {}
+	for _, n in ipairs(pages) do
+		local page = cat.pages[n]
+		if page then
+			for _, list in ipairs({ page.keys, page.activationKeys }) do
+				for _, k in ipairs(list) do
+					if not seen[k] and Defaults[k] ~= nil then seen[k] = true; table.insert(keys, k) end
+				end
+			end
+		end
+	end
+	Theme.contextMenu(Theme.screenPoint(), title, {
+		{ #keys > 0 and "Reset to Default" or "Nothing to reset", function()
+			Theme.closeContextMenu()
+			if #keys > 0 and Theme.resetToDefault then Theme.resetToDefault(keys) end
+		end },
+	})
+end
+
 do
 	local p = newPage(SET, "General Interface")
 	Theme.settingsHeader(p, "Interface", "Customize menu controls and find help.")
@@ -16112,6 +16226,53 @@ do
 		if #skipped > 0 then warn("[Logic Configs] Rejected: " .. table.concat(skipped, ", ")) end
 		report(("Loaded %d settings%s. 3D: %s / %s"):format(count, #skipped > 0 and ("; skipped " .. #skipped) or "", tostring(Config.A3DTrackKey.Name), Config.A3DMode), #skipped > 0)
 	end
+	function Theme.resetToDefault(keys)
+		releaseTarget3D(); H2D.clearAll(); Flick3DState.resetTrigger(); KeyHeld = false
+		local touched = {}
+		for _, key in ipairs(keys) do
+			local d = Defaults[key]
+			if d ~= nil then
+				Config[key] = type(d) == "table" and table.clone(d) or d
+				touched[key] = true
+			end
+		end
+		if touched.A3DMaster or touched.A3DEnabled or touched.A3DMode then
+			if Config.A3DMaster then
+				A3DAutoAcquireSuppressed = false; start3DSeed()
+				A3DTrackActive = Config.A3DEnabled and Config.A3DMode == "Toggle"
+			else
+				stop3DSeed(); clear3DCache()
+			end
+		end
+		if touched.WFreecamEnabled then WorldState.setFreecam(Config.WFreecamEnabled) end
+		refreshAll()
+	end
+	local function prettyJson(raw)
+		local out, depth, inString, escaped = {}, 0, false, false
+		local function newline() table.insert(out, "\n" .. string.rep("  ", depth)) end
+		for i = 1, #raw do
+			local c = raw:sub(i, i)
+			if inString then
+				table.insert(out, c)
+				if escaped then escaped = false
+				elseif c == "\\" then escaped = true
+				elseif c == '"' then inString = false end
+			elseif c == '"' then
+				inString = true; table.insert(out, c)
+			elseif c == "{" or c == "[" then
+				depth += 1; table.insert(out, c); newline()
+			elseif c == "}" or c == "]" then
+				depth = math.max(0, depth - 1); newline(); table.insert(out, c)
+			elseif c == "," then
+				table.insert(out, c); newline()
+			elseif c == ":" then
+				table.insert(out, ": ")
+			elseif not c:match("%s") then
+				table.insert(out, c)
+			end
+		end
+		return table.concat(out)
+	end
 	local function uniqueName(base)
 		base = sanitize(base)
 		if base == "" then base = "Config" end
@@ -16163,15 +16324,43 @@ do
 		state.selected = copies[#copies]; syncSelectors()
 		report(#copies == 1 and ("Duplicated: " .. copies[1]) or ("Duplicated " .. #copies .. " configs"))
 	end
-	local function copyJson(name)
-		local raw = readProfile(name); if not raw then return end
+	local function copyJson(names)
+		local raw
+		if #names == 1 then
+			raw = readProfile(names[1]); if not raw then return end
+		else
+			local parts = {}
+			for _, name in ipairs(names) do
+				local one = readProfile(name); if not one then return end
+				table.insert(parts, http:JSONEncode(name) .. ":" .. one)
+			end
+			raw = "{" .. table.concat(parts, ",") .. "}"
+		end
 		local clip = setclipboard or toclipboard
-		if type(clip) == "function" and pcall(clip, raw) then report("JSON copied: " .. name)
-		else report("Clipboard is not available in this executor.", true) end
+		if type(clip) == "function" and pcall(clip, raw) then
+			report(#names == 1 and ("JSON copied: " .. names[1]) or ("JSON copied: " .. #names .. " configs"))
+		else
+			report("Clipboard is not available in this executor.", true)
+		end
+	end
+	local function keepPicked(names, selected)
+		state.picked = {}
+		for _, name in ipairs(names) do if table.find(state.files, name) then state.picked[name] = true end end
+		state.selected = selected and table.find(state.files, selected) and selected or names[#names]
+		syncSelectors()
 	end
 	local function updateProfile(name)
 		if not name or not ensure() then report("Select a config first.", true); return end
 		local raw = profileJson(); if raw and write(name, raw) then report("Updated: " .. name) end
+	end
+	local function updateProfiles(names)
+		if #names == 1 then updateProfile(names[1]); return end
+		if not ensure() then return end
+		local raw = profileJson(); if not raw then return end
+		local selected = state.selected
+		for _, name in ipairs(names) do if not write(name, raw) then return end end
+		keepPicked(names, selected)
+		report("Updated " .. #names .. " configs")
 	end
 	local function renameProfile(old, text)
 		if not old or not ensure() then report("Select a config first.", true); return end
@@ -16187,8 +16376,24 @@ do
 			report(ok and ("Renamed: " .. name) or ("New copy saved; old file not deleted: " .. tostring(err)), not ok)
 		end
 	end
+	local function renameMany(names, text, first)
+		if #names <= 1 then renameProfile(first or names[1], text); return end
+		local base = sanitize(text)
+		if base == "" then report("Use a new valid name.", true); return end
+		local ordered = { first }
+		for _, name in ipairs(names) do if name ~= first then table.insert(ordered, name) end end
+		local renamed = {}
+		for index, old in ipairs(ordered) do
+			local target = index == 1 and base or (base:sub(1, 36) .. "_" .. index)
+			if target ~= old and exists(target) then target = uniqueName(target) end
+			if target ~= old then renameProfile(old, target) end
+			if table.find(state.files, target) then table.insert(renamed, target) end
+		end
+		keepPicked(renamed, renamed[1])
+		report("Renamed " .. #renamed .. " configs")
+	end
 	local function profileList(listHeight)
-		label("Right-click a config for its options, or empty space to create one. Drag on empty space or Shift-click configs to select several. Hold a config to move it.")
+		label("Right-click a config for its options, or empty space to create one. Double-click to rename. Drag on empty space or Shift-click to select several. Hold a config to move it.")
 		local holder = Instance.new("Frame")
 		holder.Name = "ProfileListHolder"
 		holder.Size = UDim2.new(1, 0, 0, listHeight)
@@ -16227,7 +16432,7 @@ do
 		marqueeBox.Visible = false
 		marqueeBox.Parent = holder
 		Theme.border(marqueeBox, Theme.Accent)
-		local rows, drag, menu, dialog, marquee = {}, nil, nil, nil, nil
+		local rows, drag, menu, dialog, marquee, lastClick = {}, nil, nil, nil, nil, nil
 		local render
 		local function shown(obj)
 			while obj and obj:IsA("GuiObject") do
@@ -16285,7 +16490,7 @@ do
 		local function closeDialog()
 			if dialog then dialog:Destroy(); dialog = nil end
 		end
-		local function startRename(name)
+		local function startRename(name, group)
 			local i = table.find(state.files, name)
 			local r = i and rows[i]
 			if not r then return end
@@ -16303,7 +16508,8 @@ do
 				local text = box.Text
 				box:Destroy()
 				if input and input.KeyCode == Enum.KeyCode.Escape then return end
-				if sanitize(text) ~= name then renameProfile(name, text) end
+				if group and #group > 1 then renameMany(group, text, name)
+				elseif sanitize(text) ~= name then renameProfile(name, text) end
 			end)
 		end
 		local function newConfig()
@@ -16375,8 +16581,12 @@ do
 				box.Position = UDim2.fromOffset(math.max(x, 4), math.max(y, 4))
 			end)
 		end
-		local function openJsonDialog(target)
+		local function openJsonDialog(mode, targets)
 			closeMenu(); closeDialog()
+			targets = targets or {}
+			local editing = mode == "edit"
+			local W, H = editing and 440 or 320, editing and 420 or 300
+			local jsonH = H - 156
 			local shade = Instance.new("TextButton")
 			shade.Name = "ProfileJsonDialog"
 			shade.Size = UDim2.fromScale(1, 1)
@@ -16388,7 +16598,7 @@ do
 			local box = Instance.new("TextButton")
 			box.AnchorPoint = Vector2.new(0.5, 0.5)
 			box.Position = UDim2.fromScale(0.5, 0.5)
-			box.Size = UDim2.fromOffset(320, 296)
+			box.Size = UDim2.fromOffset(W, H)
 			box.BackgroundColor3 = Theme.Body; box.BorderSizePixel = 0
 			box.Text = ""; box.AutoButtonColor = false; box.Selectable = false
 			box.ZIndex = 161
@@ -16400,28 +16610,15 @@ do
 				line.Position = UDim2.fromOffset(0, n - 1); line.Size = UDim2.new(1, 0, 0, 1)
 				line.BackgroundColor3 = color; line.BorderSizePixel = 0; line.ZIndex = 163; line.Parent = box
 			end
-			local function text(class, pos, size, value, sizeText, color)
-				local t = Instance.new(class)
+			local function text(pos, size, value, sizeText, color)
+				local t = Instance.new("TextLabel")
 				t.Position = pos; t.Size = size
 				t.BackgroundTransparency = 1; t.BorderSizePixel = 0
 				t.Text = value; t.TextXAlignment = Enum.TextXAlignment.Left
+				t.TextTruncate = Enum.TextTruncate.AtEnd
 				Theme.label(t, sizeText, color)
 				t.ZIndex = 162; t.Parent = box
 				return t
-			end
-			local function field(pos, size, value, placeholder)
-				local f = Instance.new("TextBox")
-				f.Position = pos; f.Size = size
-				f.BackgroundColor3 = Theme.Elem; f.BorderSizePixel = 0
-				f.ClearTextOnFocus = false; f.Text = value; f.PlaceholderText = placeholder
-				f.PlaceholderColor3 = Theme.Sub; f.TextXAlignment = Enum.TextXAlignment.Left
-				Theme.label(f, 14); Theme.border(f, Theme.Border)
-				f.ZIndex = 162; f.Parent = box
-				local fieldPad = Instance.new("UIPadding")
-				fieldPad.PaddingLeft = UDim.new(0, 5); fieldPad.PaddingRight = UDim.new(0, 5)
-				fieldPad.PaddingTop = UDim.new(0, 3); fieldPad.PaddingBottom = UDim.new(0, 3)
-				fieldPad.Parent = f
-				return f
 			end
 			local function button(pos, size, value, color, callback)
 				local b = Instance.new("TextButton")
@@ -16437,75 +16634,109 @@ do
 				b.MouseButton1Click:Connect(callback)
 				return b
 			end
-			text("TextLabel", UDim2.fromOffset(10, 4), UDim2.new(1, -40, 0, 20), target and "Update Config from JSON" or "Add Config from JSON", 15, Theme.TitleText)
-			local close = button(UDim2.new(1, -28, 0, 5), UDim2.fromOffset(20, 18), "×", Theme.Elem, closeDialog)
-			close.TextXAlignment = Enum.TextXAlignment.Center
-			text("TextLabel", UDim2.fromOffset(10, 30), UDim2.new(1, -20, 0, 16), target and "Config" or "Config name", 13, Theme.Sub)
-			local nameBox = field(UDim2.fromOffset(10, 48), UDim2.new(1, -20, 0, 24), target or uniqueName("ImportedConfig"), "ConfigName")
-			if target then nameBox.TextEditable = false; nameBox.TextColor3 = Theme.Sub end
-			text("TextLabel", UDim2.fromOffset(10, 78), UDim2.new(1, -20, 0, 16), "JSON", 13, Theme.Sub)
-			local jsonBox = field(UDim2.fromOffset(10, 96), UDim2.new(1, -20, 0, 140), "", "Paste the config JSON here...")
-			jsonBox.MultiLine = true; jsonBox.TextWrapped = true
-			jsonBox.TextYAlignment = Enum.TextYAlignment.Top; jsonBox.TextSize = 13
-			local message = text("TextLabel", UDim2.fromOffset(10, 240), UDim2.new(1, -20, 0, 18), "", 13, Color3.fromRGB(245, 174, 118))
-			message.TextTruncate = Enum.TextTruncate.AtEnd
-			button(UDim2.fromOffset(10, 262), UDim2.new(0.5, -13, 0, 24), target and "Update Config" or "Add Config", Theme.Accent, function()
+			local titles = { add = "Add Config from JSON", update = "Update from JSON", edit = "Edit JSON" }
+			text(UDim2.fromOffset(10, 4), UDim2.new(1, -40, 0, 20), titles[mode] or titles.add, 15, Theme.TitleText)
+			button(UDim2.new(1, -28, 0, 5), UDim2.fromOffset(20, 18), "×", Theme.Elem, closeDialog)
+			text(UDim2.fromOffset(10, 30), UDim2.new(1, -20, 0, 16), mode == "add" and "Config name" or (#targets > 1 and "Configs" or "Config"), 13, Theme.Sub)
+			local nameBox = Instance.new("TextBox")
+			nameBox.Position = UDim2.fromOffset(10, 48); nameBox.Size = UDim2.new(1, -20, 0, 24)
+			nameBox.BackgroundColor3 = Theme.Elem; nameBox.BorderSizePixel = 0
+			nameBox.ClearTextOnFocus = false; nameBox.PlaceholderText = "ConfigName"
+			nameBox.PlaceholderColor3 = Theme.Sub; nameBox.TextXAlignment = Enum.TextXAlignment.Left
+			nameBox.TextTruncate = Enum.TextTruncate.AtEnd
+			Theme.label(nameBox, 14); Theme.border(nameBox, Theme.Border)
+			nameBox.ZIndex = 162; nameBox.Parent = box
+			local namePad = Instance.new("UIPadding"); namePad.PaddingLeft = UDim.new(0, 5); namePad.PaddingRight = UDim.new(0, 5); namePad.Parent = nameBox
+			if mode == "add" then
+				nameBox.Text = uniqueName("ImportedConfig")
+			else
+				nameBox.Text = table.concat(targets, ", ")
+				nameBox.TextEditable = false; nameBox.TextColor3 = Theme.Sub
+			end
+			text(UDim2.fromOffset(10, 78), UDim2.new(1, -20, 0, 16), "JSON", 13, Theme.Sub)
+			local scroller = Instance.new("ScrollingFrame")
+			scroller.Position = UDim2.fromOffset(10, 96); scroller.Size = UDim2.new(1, -20, 0, jsonH)
+			scroller.BackgroundColor3 = Theme.Elem; scroller.BorderSizePixel = 0
+			scroller.ScrollBarThickness = 3; scroller.ScrollBarImageColor3 = Theme.Accent
+			scroller.CanvasSize = UDim2.new(); scroller.AutomaticCanvasSize = Enum.AutomaticSize.Y
+			scroller.ScrollingDirection = Enum.ScrollingDirection.Y
+			scroller.ZIndex = 162; scroller.Parent = box
+			Theme.border(scroller, Theme.Border)
+			local jsonBox = Instance.new("TextBox")
+			jsonBox.Size = UDim2.new(1, -6, 0, jsonH); jsonBox.AutomaticSize = Enum.AutomaticSize.Y
+			jsonBox.BackgroundTransparency = 1; jsonBox.BorderSizePixel = 0
+			jsonBox.ClearTextOnFocus = false; jsonBox.MultiLine = true; jsonBox.TextWrapped = true
+			jsonBox.TextXAlignment = Enum.TextXAlignment.Left; jsonBox.TextYAlignment = Enum.TextYAlignment.Top
+			jsonBox.PlaceholderText = "Paste the config JSON here..."; jsonBox.PlaceholderColor3 = Theme.Sub
+			jsonBox.Text = ""
+			Theme.label(jsonBox, 13)
+			jsonBox.ZIndex = 163; jsonBox.Parent = scroller
+			local jsonPad = Instance.new("UIPadding")
+			jsonPad.PaddingLeft = UDim.new(0, 5); jsonPad.PaddingRight = UDim.new(0, 5)
+			jsonPad.PaddingTop = UDim.new(0, 4); jsonPad.PaddingBottom = UDim.new(0, 4); jsonPad.Parent = jsonBox
+			if editing and targets[1] then
+				local raw = readProfile(targets[1])
+				if raw then jsonBox.Text = prettyJson(raw) end
+			end
+			local message = text(UDim2.new(0, 10, 1, -58), UDim2.new(1, -20, 0, 18), "", 13, Color3.fromRGB(245, 174, 118))
+			local actionText = mode == "add" and "Add Config" or (editing and "Save JSON" or (#targets > 1 and ("Update " .. #targets .. " Configs") or "Update Config"))
+			button(UDim2.new(0, 10, 1, -36), UDim2.new(0.5, -13, 0, 24), actionText, Theme.Accent, function()
 				if not ensure() then message.Text = state.statusText; return end
-				if target then
-					if not parse(jsonBox.Text) then message.Text = "Invalid Logic JSON profile."; return end
-					if write(target, jsonBox.Text) then
-						closeDialog()
-						report("Updated from JSON: " .. target)
-					else
-						message.Text = state.statusText
-					end
+				if not parse(jsonBox.Text) then message.Text = "Invalid Logic JSON profile."; return end
+				if mode == "add" then
+					local name = sanitize(nameBox.Text)
+					if name == "" or exists(name) then message.Text = "Use a new valid config name."; return end
+					if not write(name, jsonBox.Text) then message.Text = state.statusText; return end
+					closeDialog(); state.anchor = name; report("Added: " .. name)
 					return
 				end
-				local name = sanitize(nameBox.Text)
-				if name == "" or exists(name) then message.Text = "Use a new valid config name."; return end
-				if not parse(jsonBox.Text) then message.Text = "Invalid Logic JSON profile."; return end
-				if write(name, jsonBox.Text) then
-					closeDialog()
-					state.anchor = name
-					report("Added: " .. name)
-				else
-					message.Text = state.statusText
+				local selected = state.selected
+				for _, name in ipairs(targets) do
+					if not write(name, jsonBox.Text) then message.Text = state.statusText; return end
 				end
+				keepPicked(targets, selected)
+				closeDialog()
+				report(editing and ("JSON saved: " .. targets[1]) or (#targets > 1 and ("Updated " .. #targets .. " configs from JSON") or ("Updated from JSON: " .. targets[1])))
 			end)
-			button(UDim2.new(0.5, 3, 0, 262), UDim2.new(0.5, -13, 0, 24), "Cancel", Theme.Elem, closeDialog)
+			button(UDim2.new(0.5, 3, 1, -36), UDim2.new(0.5, -13, 0, 24), "Cancel", Theme.Elem, closeDialog)
 		end
 		local function openItemMenu(name, m)
 			if not state.picked[name] then selectOnly(name); syncSelectors() end
 			local names = pickedList()
 			local multi = #names > 1
+			local targets = multi and names or { name }
+			local suffix = multi and (" (" .. #names .. ")") or ""
 			buildMenu(m, multi and (#names .. " configs selected") or name, {
 				{ "Load", function()
 					closeMenu(); selectOnly(name); syncSelectors(); loadProfile(name)
 				end },
-				{ "Update", function()
-					closeMenu(); updateProfile(name)
+				{ "Update" .. suffix, function()
+					closeMenu(); updateProfiles(targets)
 				end },
-				{ "Update from JSON", function()
-					openJsonDialog(name)
+				{ "Update from JSON" .. suffix, function()
+					openJsonDialog("update", targets)
 				end },
-				{ "Copy JSON", function()
-					closeMenu(); copyJson(name)
+				{ "Edit JSON", function()
+					openJsonDialog("edit", { name })
 				end },
-				{ "Rename", function()
-					closeMenu(); startRename(name)
+				{ "Copy JSON" .. suffix, function()
+					closeMenu(); copyJson(targets)
 				end },
-				{ multi and ("Duplicate (" .. #names .. ")") or "Duplicate", function()
-					closeMenu(); duplicateProfiles(multi and names or { name })
+				{ "Rename" .. suffix, function()
+					closeMenu(); startRename(name, multi and names or nil)
 				end },
-				{ multi and ("Delete (" .. #names .. ")") or "Delete", function()
-					closeMenu(); deleteProfiles(multi and names or { name })
+				{ "Duplicate" .. suffix, function()
+					closeMenu(); duplicateProfiles(targets)
+				end },
+				{ "Delete" .. suffix, function()
+					closeMenu(); deleteProfiles(targets)
 				end },
 			})
 		end
 		local function openSpaceMenu(m)
 			buildMenu(m, "Configs", {
 				{ "New Config", function() closeMenu(); newConfig() end },
-				{ "Add Config from JSON", function() openJsonDialog() end },
+				{ "Add Config from JSON", function() openJsonDialog("add") end },
 				{ "Select All", function()
 					closeMenu()
 					state.picked = {}
@@ -16542,6 +16773,14 @@ do
 				if not name then return end
 				local ctrl, shift = modifiers()
 				if ctrl or shift then clickSelect(name, ctrl, shift); render(); return end
+				local now = os.clock()
+				if lastClick and lastClick.name == name and now - lastClick.time < 0.35 then
+					lastClick = nil; drag = nil
+					selectOnly(name); syncSelectors(); render()
+					startRename(name)
+					return
+				end
+				lastClick = { name = name, time = now }
 				local token = {}
 				local m, pos = pointer(), button.AbsolutePosition
 				drag = { name = name, active = false, moved = false, token = token, gx = m.X - pos.X, gy = m.Y - pos.Y }
