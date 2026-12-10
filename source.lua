@@ -152,7 +152,6 @@ local Config = {
 	A3DMaster = false,
 	A3DEnabled = false,
 	A3DMode = "Toggle",
-	A3DFlickActivation = false,
 	A3DTriggerBotEnabled = false,
 	A3DTriggerMode = "Toggle",
 	A3DTriggerKey = Enum.KeyCode.H,
@@ -515,7 +514,6 @@ local A3DLostTargetIdentity = nil
 local A3DAutoAcquireSuppressed = false
 local A3DTrackActive = false
 local A3DTrackHeld = false
-local A3DHoldReleasePending = false
 local KeyHeld = false
 local LastCount = nil
 local LastStatus = 0
@@ -1070,12 +1068,8 @@ function Flick3DState.finishFlick3D()
 	Flick3DState.flick3DPending = false
 	Flick3DState.flick3DStarted = 0
 	Flick3DState.flick3DTarget = nil
-	if A3DHoldReleasePending then
-		A3DHoldReleasePending = false
-		A3DTrackHeld = false
-		Config.A3DEnabled = false
-	end
-	A3DTrackActive = Config.A3DEnabled and Config.A3DMode == "Toggle"
+	A3DTrackActive = false
+	A3DTrackHeld = false
 	Flick.s3D.lastFrame = -1
 	Flick.s3D.id = nil
 	Flick.s3D.active = false
@@ -7569,66 +7563,64 @@ local function toggleTarget3D()
 	}
 end
 
-local function isA3DFlickActivationEnabled()
-	-- Keep support for profiles that stored the former exclusive "Flick" mode.
-	return Config.A3DFlickActivation == true or Config.A3DMode == "Flick"
-end
-
 local function isA3DTrackingActive()
 	if not (Config.A3DMaster and Config.A3DEnabled) then return false end
-	if Flick3DState.flick3DPending then return true end
 	if Config.A3DMode == "Always" then return true end
 	if Config.A3DMode == "Hold" then return A3DTrackHeld end
-	return A3DTrackActive
-end
-
-local function beginA3DFlick3D()
-	if not isA3DFlickActivationEnabled() or not Config.A3DEnabled then return end
-	if Flick3DState.flick3DPending then
-		Flick3DState.finishFlick3D()
-		return
+	if Config.A3DMode == "Flick" then
+		return Flick3DState.flick3DPending
 	end
-	A3DAutoAcquireSuppressed = false
-	if not Target3D or not Target3D.part or not Target3D.part.Parent then acquireBest3D() end
-	Flick3DState.flick3DPending = true
-	Flick3DState.flick3DStarted = clock()
-	Flick3DState.flick3DTarget = Target3D and Target3D.part and Target3D.part.Parent and Target3D.part or nil
-	Flick.s3D.lastFrame = -1
-	Flick.s3D.id = nil
-	Flick.s3D.active = false
-	Flick.s3D.start = 0
-	Flick.s3D.blendStart = nil
-	Rem.A3D[1], Rem.A3D[2] = 0, 0
-	A3DGroup.armStart()
+
+	return A3DTrackActive
 end
 
 local function toggleA3DTracking()
 	if not Config.A3DMaster then return end
-	local mode = Config.A3DMode
-	if mode == "Hold" then
+	if Config.A3DMode == "Flick" then
+		if Flick3DState.flick3DPending then
+			Flick3DState.finishFlick3D()
+		else
+			Config.A3DEnabled = true
+			A3DAutoAcquireSuppressed = false
+			if not Target3D or not Target3D.part or not Target3D.part.Parent then
+				acquireBest3D()
+			end
+			Flick3DState.flick3DPending = true
+			Flick3DState.flick3DStarted = clock()
+			Flick3DState.flick3DTarget = Target3D and Target3D.part and Target3D.part.Parent and Target3D.part or nil
+			Flick.s3D.lastFrame = -1
+			Flick.s3D.id = nil
+			Flick.s3D.active = false
+			Flick.s3D.start = 0
+			Flick.s3D.blendStart = nil
+			Rem.A3D[1], Rem.A3D[2] = 0, 0
+			A3DGroup.armStart()
+		end
+		UIDirty = true
+		return
+	end
+	if Config.A3DMode == "Hold" then
+
 		A3DAutoAcquireSuppressed = false
-		A3DHoldReleasePending = false
 		Config.A3DEnabled = true
 		A3DTrackHeld = true
 		A3DTrackActive = true
 		if not Target3D or not Target3D.part or not Target3D.part.Parent then acquireBest3D() end
 		A3DGroup.armStart()
-	else
-		Config.A3DEnabled = not Config.A3DEnabled
-		if Config.A3DEnabled then
-			A3DAutoAcquireSuppressed = false
-			if not Target3D or not Target3D.part or not Target3D.part.Parent then acquireBest3D() end
-			A3DTrackActive = mode == "Toggle"
-			A3DTrackHeld = false
-			A3DGroup.armStart()
-		else
-			A3DTrackActive = false
-			A3DTrackHeld = false
-			A3DHoldReleasePending = false
-			Flick3DState.finishFlick3D()
-		end
+		UIDirty = true
+		return
 	end
-	if Config.A3DEnabled and isA3DFlickActivationEnabled() then beginA3DFlick3D() end
+
+	Config.A3DEnabled = not Config.A3DEnabled
+	if Config.A3DEnabled then
+		A3DAutoAcquireSuppressed = false
+		if not Target3D or not Target3D.part or not Target3D.part.Parent then acquireBest3D() end
+		A3DTrackActive = Config.A3DMode == "Toggle"
+		A3DGroup.armStart()
+	else
+		A3DTrackActive = false
+		A3DTrackHeld = false
+	end
 	UIDirty = true
 end
 
@@ -7677,11 +7669,11 @@ end
 
 function A3DGroup.armStart()
 	local mode = Config.A3DMode
-	H2D.lim.s3D.gate = (A3DGroup.startStrict() and (mode == "Toggle" or isA3DFlickActivationEnabled())) and clock() or nil
+	H2D.lim.s3D.gate = (A3DGroup.startStrict() and (mode == "Toggle" or mode == "Flick")) and clock() or nil
 end
 
 function A3DGroup.rejectStart()
-	if Flick3DState.flick3DPending then
+	if Config.A3DMode == "Flick" then
 		Flick3DState.finishFlick3D()
 	elseif Config.A3DMode ~= "Always" then
 		Config.A3DEnabled = false
@@ -8475,7 +8467,7 @@ end
 function Flick3DState.commitFlick3D(camera, part, anchorX, anchorY, finishReached)
 	if not Flick3DState.flick3DPending or Flick3DState.flick3DTarget ~= part
 		or not part or not part.Parent or camera ~= workspace.CurrentCamera
-		or not Config.A3DMaster or not Config.A3DEnabled or not isA3DFlickActivationEnabled()
+		or not Config.A3DMaster or not Config.A3DEnabled or Config.A3DMode ~= "Flick"
 		or Perf.uiBlock or UserInputService:GetFocusedTextBox() then return false end
 	if Config.A3DRightClickStop and UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) then
 		return false
@@ -8588,7 +8580,7 @@ local function aim3DStep(dt)
 	local now = clock()
 	if Flick3DState.flick3DPending then
 		local expired = now - Flick3DState.flick3DStarted > 5
-		local modeChanged = not isA3DFlickActivationEnabled()
+		local modeChanged = Config.A3DMode ~= "Flick"
 		local disabled = not Config.A3DEnabled
 		local targetGone = Flick3DState.flick3DTarget ~= nil and not Flick3DState.flick3DTarget.Parent
 		if expired or modeChanged or disabled or targetGone then
@@ -9629,11 +9621,12 @@ end
 
 Theme.descRows = setmetatable({}, { __mode = "k" })
 
-local function addDesc(page, opts, keys)
+local function addDesc(page, opts)
+	if not (opts and opts.desc) then return end
 	for _, child in ipairs(page.frame:GetChildren()) do
 		if child:IsA("GuiObject") and child.LayoutOrder == page.order then
-			child:SetAttribute("DescText", opts and opts.desc or "No description available.")
-			Theme.descRows[child] = { page = page, keys = keys or {} }
+			child:SetAttribute("DescText", opts.desc)
+			Theme.descRows[child] = page
 			return
 		end
 	end
@@ -9702,31 +9695,6 @@ function Theme.descHost()
 	body.LayoutOrder = 3
 	body.ZIndex = 601
 	body.Parent = pop
-	local reset = Instance.new("TextButton")
-	reset.Name = "ResetToDefault"
-	reset.Size = UDim2.new(1, 0, 0, 20)
-	reset.BackgroundColor3 = Theme.Elem
-	reset.BorderSizePixel = 0
-	reset.AutoButtonColor = false
-	reset.Text = "Reset to Default"
-	reset.TextXAlignment = Enum.TextXAlignment.Center
-	Theme.label(reset, 13, Theme.Text)
-	reset.LayoutOrder = 4
-	reset.ZIndex = 601
-	reset.Visible = false
-	reset.Parent = pop
-	Instance.new("UICorner", reset).CornerRadius = Theme.Corner
-	Theme.border(reset, Theme.Border)
-	reset.MouseButton1Click:Connect(function()
-		local raw = reset:GetAttribute("ResetKeys") or ""
-		local keys = {}
-		for key in string.gmatch(raw, "[^|]+") do keys[#keys + 1] = key end
-		if #keys > 0 and Theme.resetToDefault then
-			Theme.resetToDefault(keys)
-			Theme.hideDesc()
-		end
-	end)
-	Theme.descReset = reset
 	Theme.descPop = pop
 	return pop
 end
@@ -9759,8 +9727,8 @@ function Theme.showDesc()
 	local inset = GuiService:GetGuiInset()
 	local mx, my = m.X - inset.X, m.Y - inset.Y
 	local found
-	for row, meta in pairs(Theme.descRows) do
-		local frame = meta.page.frame
+	for row, page in pairs(Theme.descRows) do
+		local frame = page.frame
 		if row.Parent and row.Visible and frame.Visible then
 			local p, sz = row.AbsolutePosition, row.AbsoluteSize
 			local fp, fs = frame.AbsolutePosition, frame.AbsoluteSize
@@ -9786,11 +9754,8 @@ function Theme.showDesc()
 		end
 	end
 	local pop = Theme.descHost()
-	local meta = Theme.descRows[found]
 	pop.Head.Text = title or "Description"
 	pop.Body.Text = found:GetAttribute("DescText") or ""
-	Theme.descReset.Visible = meta ~= nil and #meta.keys > 0
-	Theme.descReset:SetAttribute("ResetKeys", table.concat(meta and meta.keys or {}, "|"))
 	local vs = Camera and Camera.ViewportSize or Vector2.new(1920, 1080)
 	pop.Visible = true
 	local h = math.max(pop.AbsoluteSize.Y, 40)
@@ -9937,7 +9902,7 @@ local function createToggle(page, text, key, opts)
 		if opts and opts.onChange then opts.onChange(Config[key]) end
 		refreshAll()
 	end)
-	addDesc(page, opts, { key })
+	addDesc(page, opts)
 end
 
 function Theme.closeDropdown()
@@ -10199,7 +10164,7 @@ local function createCycle(page, text, key, options, opts)
 		end)
 	end)
 
-	addDesc(page, opts, { key })
+	addDesc(page, opts)
 end
 
 function Theme.multiCycle(page, text, key, options, opts)
@@ -10331,7 +10296,7 @@ function Theme.multiCycle(page, text, key, options, opts)
 		open()
 	end)
 
-	addDesc(page, opts, { key })
+	addDesc(page, opts)
 end
 
 local function createSlider(page, text, key, min, max, step, opts)
@@ -10498,7 +10463,7 @@ local function createSlider(page, text, key, min, max, step, opts)
 		refreshAll()
 	end)
 
-	addDesc(page, opts, { key })
+	addDesc(page, opts)
 end
 
 local MouseBindNames = {
@@ -10661,7 +10626,7 @@ local function createKeybind(page, text, key, opts)
 		ActiveKeybind = state
 		render()
 	end)
-	addDesc(page, opts, { key })
+	addDesc(page, opts)
 end
 
 function Theme.keyToggle(page, text, key, bindKey, modeKey, modes, opts)
@@ -10855,7 +10820,7 @@ function Theme.keyToggle(page, text, key, bindKey, modeKey, modes, opts)
 	opts.desc = (opts.desc and (opts.desc .. " ") or "")
 		.. "Left click the key to change it; right click it to choose the activation mode"
 		.. (modeKey and (" (" .. table.concat(modes, " / ") .. ").") or ".")
-	addDesc(page, opts, { key, bindKey, modeKey })
+	addDesc(page, opts)
 end
 
 local function createTextBox(page, text, key, opts)
@@ -10892,7 +10857,7 @@ local function createTextBox(page, text, key, opts)
 		Config[key] = box.Text
 		refreshAll()
 	end)
-	addDesc(page, opts, { key })
+	addDesc(page, opts)
 end
 
 local function createButton(page, text, color, fn)
@@ -10905,6 +10870,22 @@ local function createButton(page, text, color, fn)
 	end
 	btn.Text = text
 	btn.MouseButton1Click:Connect(fn)
+end
+
+local function createResetTab(page)
+	createButton(page, "Reset This Tab", Theme.Off, function()
+		local resetA3DActivation = false
+		for _, k in ipairs(page.keys) do
+			Config[k] = Defaults[k]
+			if k == "A3DMaster" or k == "A3DEnabled" or k == "A3DKey"
+				or k == "A3DTrackKey" or k == "A3DMode" then
+				resetA3DActivation = true
+			end
+		end
+		if resetA3DActivation then releaseTarget3D() end
+		if page.onReset then page.onReset() end
+		refreshAll()
+	end)
 end
 
 function Theme.guide(item)
@@ -14519,8 +14500,6 @@ function Visuals2D.createColorButton(page, text, key)
 		updateColor()
 	end
 	swatch.MouseButton1Click:Connect(openPicker)
-	addDesc(page, { desc = "Right-click to view this color setting or restore its default color and opacity." },
-		Defaults[alphaKey] ~= nil and { key, alphaKey } or { key })
 end
 
 function WorldState.restoreWorldState()
@@ -14622,6 +14601,7 @@ do
 			Visuals2D.createColorButton(p, "Behind-Wall Color", "VESPWallColor")
 		end)
 	end)
+	createResetTab(p)
 	Visuals2D.createPreview(Window)
 end
 
@@ -14662,6 +14642,7 @@ do
 			createToggle(p, "Gradient Fade", "VESPFillGradient", { desc = "Makes the fill fade from top to bottom for a softer look that covers less of the target." })
 		end)
 	end)
+	createResetTab(p)
 end
 
 do
@@ -14718,6 +14699,7 @@ do
 			Visuals2D.createColorButton(p, "Low Health Color", "VESPHealthLowColor")
 		end)
 	end)
+	createResetTab(p)
 end
 
 do
@@ -14754,6 +14736,7 @@ do
 		createToggle(p, "Filled", "VESPHeadDotFilled", { desc = "Filled: a solid dot that's easy to spot. Off: a thin ring that doesn't hide the head." })
 		createToggle(p, "Glow", "VESPHeadDotGlow")
 	end)
+	createResetTab(p)
 end
 
 do
@@ -14774,6 +14757,7 @@ do
 		createCycle(p, "End Point", "VESPTracerTarget", { "Root", "Head", "Feet" })
 		createSlider(p, "Line Thickness", "VESPTracerThickness", 1, 6, 0.5)
 	end)
+	createResetTab(p)
 end
 
 do
@@ -14787,6 +14771,7 @@ do
 		createToggle(p, "Show Distance", "VESPOOFArrowDistance", { desc = "Shows how far each off-screen target is, so you know which one to turn to first." })
 		createToggle(p, "Pulse", "VESPOOFArrowPulse")
 	end)
+	createResetTab(p)
 end
 
 do
@@ -14818,6 +14803,7 @@ do
 		end)
 		createToggle(p, "Center Dot", "VESPCrosshairCenterDot")
 	end)
+	createResetTab(p)
 end
 
 do
@@ -14831,6 +14817,7 @@ do
 		createToggle(p, "Show Distance", "VESPHudDistance")
 		createToggle(p, "Show Health", "VESPHudHealth")
 	end)
+	createResetTab(p)
 end
 
 do
@@ -14895,6 +14882,7 @@ do
 		Visuals2D.createColorButton(p, "Accent Color", "VRadarColor")
 		createSlider(p, "Background Opacity (%)", "VRadarOpacity", 0, 100, 1)
 	end)
+	createResetTab(p)
 end
 
 newSidebarGroups("Misc", {
@@ -14932,6 +14920,7 @@ do
 	Theme.conditional(p, function() return Config.WMaxZoom end, function()
 		createSlider(p, "Max Distance (studs)", "WMaxZoomDistance", 10, 2000, 10)
 	end)
+	createResetTab(p)
 end
 
 do
@@ -14957,6 +14946,7 @@ do
 	createSlider(p, "Mouse Sensitivity", "WFreecamSensitivity", 0.1, 3, 0.05)
 	createToggle(p, "Invert Y", "WFreecamInvertY")
 
+	createResetTab(p)
 end
 
 do
@@ -14972,6 +14962,7 @@ do
 			if mode == "Hold" then Config.WFreecamTeleportOnClick = false end
 		end,
 	})
+	createResetTab(p)
 end
 
 do
@@ -15002,6 +14993,7 @@ do
 
 	createSection(p, "Shadows")
 	createToggle(p, "Hide Shadows", "WNoShadows", { desc = "Removes shadows so dark corners are easier to see into, and can help performance." })
+	createResetTab(p)
 end
 
 do
@@ -15035,6 +15027,7 @@ do
 	Theme.conditional(p, function() return Config.WBlur end, function()
 		createSlider(p, "Blur Strength", "WBlurSize", 1, 56, 1)
 	end)
+	createResetTab(p)
 end
 
 do
@@ -15061,6 +15054,7 @@ do
 		Visuals2D.createColorButton(p, "Marker Color", "WWaypointColor")
 		createToggle(p, "Show Distance", "WWaypointDistance")
 	end)
+	createResetTab(p)
 end
 
 local function a3dLocked() return false end
@@ -15090,13 +15084,13 @@ do
 	})
 
 	createSection(p, "Activation")
-	Theme.keyToggle(p, "Aim Assist", "A3DEnabled", "A3DTrackKey", "A3DMode", { "Toggle", "Hold", "Always" }, {
+	Theme.keyToggle(p, "Aim Assist", "A3DEnabled", "A3DTrackKey", "A3DMode", { "Toggle", "Hold", "Always", "Flick" }, {
 		lock = a3dLocked, mouse = true,
 		onMode = function(mode)
 			A3DTrackHeld = false
-			A3DHoldReleasePending = false
-			Flick3DState.finishFlick3D()
-			if mode == "Hold" then
+			if mode ~= "Flick" then Flick3DState.finishFlick3D() end
+			if mode == "Hold" or mode == "Flick" then
+
 				Config.A3DEnabled = false
 				A3DTrackActive = false
 			else
@@ -15114,16 +15108,9 @@ do
 				Flick3DState.finishFlick3D()
 			end
 		end,
-		desc = "Turns 3D tracking on or off. Toggle: press to switch. Hold: tracks while held, for full control. Always: tracks whenever it's on.",
+		desc = "Turns 3D tracking on or off. Toggle: press to switch. Hold: tracks while held, for full control. Always: tracks whenever it's on. Flick: each press does one quick move to the target.",
 	})
-	createToggle(p, "Flick Activation", "A3DFlickActivation", {
-		lock = a3dLocked,
-		onChange = function(on)
-			if not on then Flick3DState.finishFlick3D() end
-		end,
-		desc = "Adds a one-shot Flick to the selected activation mode. Normal tracking and Flick keep separate smoothing settings.",
-	})
-	Theme.conditional(p, function() return isA3DFlickActivationEnabled() end, function()
+	Theme.conditional(p, function() return Config.A3DMode == "Flick" end, function()
 		createToggle(p, "Click ON First Body Part Reached", "A3DFlickAnyPart", {
 			lock = a3dLocked,
 			desc = "ON: verifies the current cursor (or camera center) against the locked target's visible silhouette before sending a click. Checks again on the next tracking frame after movement. OFF: uses the Flick Finish Radius.",
@@ -15232,6 +15219,7 @@ do
 		Visuals2D.createColorButton(p, "Marker Color", "A3DSelMarkerColor")
 	end)
 
+	createResetTab(p)
 end
 
 do
@@ -15326,6 +15314,7 @@ do
 		lock = Theme.only3D, lockText = "3D only", showLocked = true,
 		desc = "How much of the surroundings (the folders and models the part is inside) must match when looking for similar targets. Raise it if unrelated parts get picked; lower it if real targets are missed. 10 = every level.",
 	})
+	createResetTab(p)
 end
 
 do
@@ -15392,6 +15381,7 @@ do
 			lockText = NA,
 		})
 	end
+	createResetTab(p)
 end
 
 do
@@ -15422,6 +15412,7 @@ do
 	end
 	end)
 
+	createResetTab(p)
 end
 
 do
@@ -15446,10 +15437,11 @@ do
 		createSection(p, "Shake")
 		createSlider(p, "Amount (px)", "A3DJitter", 0, 20, 0.5, { desc = "Adds a tiny random variation to the movement so it feels more human (Mouse Move only)." })
 	end
+	createResetTab(p)
 	local p = newPage(A3D, "3D Smoothing Flick")
 	do
 	local function flickProfileAvailable()
-		return Config.A3DFlickEnabled or isA3DFlickActivationEnabled()
+		return Config.A3DFlickEnabled or Config.A3DMode == "Flick"
 	end
 	local function off() return not flickProfileAvailable() end
 	local function offExp() return not flickProfileAvailable() or Config.A3DFlickSmoothMode ~= "Exponential" end
@@ -15457,7 +15449,7 @@ do
 	local function offConst() return not flickProfileAvailable() or Config.A3DFlickSmoothMode ~= "Constant" end
 	createSection(p, "Initial Flick")
 	createToggle(p, "Enabled", "A3DFlickEnabled", {
-		lock = function() return isA3DFlickActivationEnabled() end, lockText = "AUTO",
+		lock = function() return Config.A3DMode == "Flick" end, lockText = "AUTO",
 		desc = "Makes the first move to a new target a quick snap, then switches to your normal smooth tracking. Always on in Flick activation mode.",
 	})
 	Theme.conditional(p, flickProfileAvailable, function()
@@ -15487,6 +15479,7 @@ do
 	createSlider(p, "Amount (px)", "A3DFlickJitter", 0, 20, 0.5, { lock = off, lockText = NA, desc = "Adds a tiny random variation to the snap so it feels more human (Mouse Move only)." })
 	end)
 	end
+	createResetTab(p)
 	local p = newPage(A3D, "3D Smoothing Adjustment")
 	createSection(p, "Flick Adjustment")
 	createToggle(p, "Enabled", "A3DAdjustFlick", {
@@ -15509,6 +15502,7 @@ do
 		createToggle(p, "Show Trigger Radius", "A3DLimitShow", { lock = a3dLocked, desc = "Draws the correction area around the target so you can see and fine-tune it." })
 	end)
 
+	createResetTab(p)
 	local p = newPage(A3D, "3D Smoothing Prediction")
 	createSection(p, "Prediction")
 	createToggle(p, "Enabled", "A3DPredictionEnabled", {
@@ -15560,6 +15554,7 @@ do
 			end)
 		end
 	end)
+	createResetTab(p)
 end
 
 do
@@ -15582,6 +15577,7 @@ do
 	createSlider(p, "Delay (ms)", "A3DTriggerDelay", 0, 1000, 1, { lock = a3dLocked })
 	createSlider(p, "Release (ms)", "A3DTriggerRelease", 1, 1000, 1, { lock = a3dLocked, desc = "Minimum interval between clicks while on a valid target." })
 	p.onReset = Flick3DState.resetTrigger
+	createResetTab(p)
 end
 
 do
@@ -15593,6 +15589,7 @@ do
 	createToggle(p, "Respect Shift Lock", "RespectShiftLock", {
 		desc = "Keeps Shift Lock working normally while Movement Assist is on.",
 	})
+	createResetTab(p)
 end
 
 do
@@ -15605,6 +15602,7 @@ do
 	createToggle(p, "Keep Facing When Idle", "KeepFacingIdle", {
 		desc = "Keeps facing the last direction when you stop, instead of letting the game turn you.",
 	})
+	createResetTab(p)
 end
 
 do
@@ -15616,6 +15614,7 @@ do
 	createToggle(p, "Instant Align", "Rigidity", { desc = "Turns instantly with no smoothing, for the fastest possible direction changes." })
 	createToggle(p, "Limit Turn Speed", "LimitTurnRate")
 	createSlider(p, "Max Turn Speed", "MaxAngularVelocity", 1, 300, 1, { lock = noTurnLimit, lockText = NA })
+	createResetTab(p)
 end
 
 do
@@ -15640,6 +15639,7 @@ do
 		lock = noAirSpin, lockText = NA,
 		desc = "Only big direction changes above this angle are limited. 0 = always.",
 	})
+	createResetTab(p)
 end
 Categories[MOVE].active = "Character Movement"
 
@@ -15938,7 +15938,8 @@ do
 	createSection(p, "Menu")
 	createKeybind(p, "Menu Key", "MenuKey", { desc = "The key that opens and closes this menu. Default: Right Control." })
 	createSection(p, "Help")
-	createBanner(p, "Right-click any option to read its description or reset it to its default.", function() return true end)
+	createBanner(p, "Right-click the name of any option to see what it does.", function() return true end)
+	createResetTab(p)
 end
 
 do
@@ -15948,6 +15949,7 @@ do
 	createCycle(p, "CPU Profile", "CPUMode", { "Auto", "Low CPU", "Medium CPU", "High CPU" }, {
 		desc = "Auto (default): watches your FPS and lowers how often visuals refresh only when the game starts to struggle, then raises it again when there's room, so you always get the smoothest result without tuning anything. Low / Medium / High: fixed refresh rates for slower or faster PCs. Aiming, detection and movement always run at full speed.",
 	})
+	createResetTab(p)
 end
 
 do
@@ -16027,7 +16029,7 @@ do
 		end
 	end
 	-- Save permissions with activation settings even if General is not selected.
-	for _, k in ipairs({ "AimMaster", "A3DMaster", "A3DEnabled", "A3DTrackKey", "A3DMode", "A3DFlickActivation" }) do state.activation[k] = true end
+	for _, k in ipairs({ "AimMaster", "A3DMaster", "A3DEnabled", "A3DTrackKey", "A3DMode" }) do state.activation[k] = true end
 	state.mouse.ToggleKey = true
 	state.mouse.HitboxKey = true
 	local function sanitize(name)
@@ -16200,10 +16202,6 @@ do
 		for k, encoded in pairs(profile.values) do
 			local v = decode(encoded)
 			if k == "A3DMode" and v == "Click" then v = "Flick" end
-			if k == "A3DMode" and v == "Flick" then
-				if profile.values.A3DFlickActivation == nil then pending.A3DFlickActivation = true end
-				v = "Toggle"
-			end
 			if k == "AimMode" and v == "Click" then v = "Toggle" end
 			if compatible(k, v) then pending[k] = v else table.insert(skipped, tostring(k)) end
 		end
@@ -16229,6 +16227,7 @@ do
 		report(("Loaded %d settings%s. 3D: %s / %s"):format(count, #skipped > 0 and ("; skipped " .. #skipped) or "", tostring(Config.A3DTrackKey.Name), Config.A3DMode), #skipped > 0)
 	end
 	function Theme.resetToDefault(keys)
+		releaseTarget3D(); H2D.clearAll(); Flick3DState.resetTrigger(); KeyHeld = false
 		local touched = {}
 		for _, key in ipairs(keys) do
 			local d = Defaults[key]
@@ -16237,17 +16236,7 @@ do
 				touched[key] = true
 			end
 		end
-		local reset2D = touched.AimMaster or touched.Enabled or touched.AimMode
-			or touched.ToggleKey or touched.HitboxKey or touched.HitboxSelection
-		if reset2D then H2D.clearAll(); KeyHeld = false end
-		local reset3D = touched.A3DMaster or touched.A3DEnabled or touched.A3DMode
-			or touched.A3DTrackKey or touched.A3DKey or touched.A3DTargetSource
-		if reset3D then releaseTarget3D() end
-		if touched.A3DTriggerBotEnabled or touched.A3DTriggerMode or touched.A3DTriggerKey then
-			Flick3DState.resetTrigger()
-		end
-		if touched.A3DFlickActivation and not Config.A3DFlickActivation then Flick3DState.finishFlick3D() end
-		if reset3D or touched.A3DMaster or touched.A3DEnabled or touched.A3DMode or touched.A3DFlickActivation then
+		if touched.A3DMaster or touched.A3DEnabled or touched.A3DMode then
 			if Config.A3DMaster then
 				A3DAutoAcquireSuppressed = false; start3DSeed()
 				A3DTrackActive = Config.A3DEnabled and Config.A3DMode == "Toggle"
@@ -17362,11 +17351,7 @@ bind(UserInputService.InputEnded, function(input)
 	if inputIs(input, Config.A3DTrackKey) and Config.A3DMode == "Hold" then
 		A3DTrackHeld = false
 		A3DTrackActive = false
-		if Flick3DState.flick3DPending then
-			A3DHoldReleasePending = true
-		else
-			Config.A3DEnabled = false
-		end
+		Config.A3DEnabled = false
 		refreshAll()
 	end
 end)
@@ -17379,12 +17364,7 @@ bind(UserInputService.InputBegan, function(input, gameProcessed)
 	if inputType == Enum.UserInputType.MouseButton2 and not ActiveKeybind then
 		Theme.showDesc()
 	elseif inputType == Enum.UserInputType.MouseButton1 or inputType == Enum.UserInputType.Keyboard then
-		local pop = Theme.descPop
-		local mouse = UserInputService:GetMouseLocation()
-		local overDesc = pop and pop.Visible
-			and mouse.X >= pop.AbsolutePosition.X and mouse.X <= pop.AbsolutePosition.X + pop.AbsoluteSize.X
-			and mouse.Y >= pop.AbsolutePosition.Y and mouse.Y <= pop.AbsolutePosition.Y + pop.AbsoluteSize.Y
-		if not overDesc then Theme.hideDesc() end
+		Theme.hideDesc()
 	end
 
 	local kb = ActiveKeybind
