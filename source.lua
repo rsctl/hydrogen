@@ -16200,7 +16200,10 @@ do
 		for k, encoded in pairs(profile.values) do
 			local v = decode(encoded)
 			if k == "A3DMode" and v == "Click" then v = "Flick" end
-			if k == "A3DMode" and v == "Flick" then pending.A3DFlickActivation = true; v = "Toggle" end
+			if k == "A3DMode" and v == "Flick" then
+				if profile.values.A3DFlickActivation == nil then pending.A3DFlickActivation = true end
+				v = "Toggle"
+			end
 			if k == "AimMode" and v == "Click" then v = "Toggle" end
 			if compatible(k, v) then pending[k] = v else table.insert(skipped, tostring(k)) end
 		end
@@ -16226,7 +16229,6 @@ do
 		report(("Loaded %d settings%s. 3D: %s / %s"):format(count, #skipped > 0 and ("; skipped " .. #skipped) or "", tostring(Config.A3DTrackKey.Name), Config.A3DMode), #skipped > 0)
 	end
 	function Theme.resetToDefault(keys)
-		releaseTarget3D(); H2D.clearAll(); Flick3DState.resetTrigger(); KeyHeld = false
 		local touched = {}
 		for _, key in ipairs(keys) do
 			local d = Defaults[key]
@@ -16235,8 +16237,17 @@ do
 				touched[key] = true
 			end
 		end
-		if touched.A3DMaster or touched.A3DEnabled or touched.A3DMode or touched.A3DFlickActivation then
-			if touched.A3DFlickActivation and not Config.A3DFlickActivation then Flick3DState.finishFlick3D() end
+		local reset2D = touched.AimMaster or touched.Enabled or touched.AimMode
+			or touched.ToggleKey or touched.HitboxKey or touched.HitboxSelection
+		if reset2D then H2D.clearAll(); KeyHeld = false end
+		local reset3D = touched.A3DMaster or touched.A3DEnabled or touched.A3DMode
+			or touched.A3DTrackKey or touched.A3DKey or touched.A3DTargetSource
+		if reset3D then releaseTarget3D() end
+		if touched.A3DTriggerBotEnabled or touched.A3DTriggerMode or touched.A3DTriggerKey then
+			Flick3DState.resetTrigger()
+		end
+		if touched.A3DFlickActivation and not Config.A3DFlickActivation then Flick3DState.finishFlick3D() end
+		if reset3D or touched.A3DMaster or touched.A3DEnabled or touched.A3DMode or touched.A3DFlickActivation then
 			if Config.A3DMaster then
 				A3DAutoAcquireSuppressed = false; start3DSeed()
 				A3DTrackActive = Config.A3DEnabled and Config.A3DMode == "Toggle"
