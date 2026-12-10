@@ -9140,7 +9140,7 @@ end
 
 local function buildUI()
 
-local FULL_SIZE = UDim2.fromOffset(520, 490)
+local FULL_SIZE = UDim2.fromOffset(640, 490)
 local Window = Instance.new("Frame")
 Window.Name = "Window"
 Window.Size = FULL_SIZE
@@ -9800,6 +9800,306 @@ end
 
 Theme.descRows = setmetatable({}, { __mode = "k" })
 Theme.rowKeys = setmetatable({}, { __mode = "k" })
+Theme.help = {
+	VESPEnabled = "Master switch for every ESP drawing. Use it to hide all visuals in one click, for example before a screenshot or a recording, and bring them back later with all your settings untouched.",
+	VESPSelf = "Draws the ESP on your own character as well. Useful while you tune colors and sizes, because you can see the result on yourself without needing anyone nearby. Turn it off again for normal play.",
+	VESPPreview = "Shows a dummy next to this window with your current ESP applied. Every change you make appears there instantly, so you can design your look without joining a server or waiting for a player to walk by.",
+	VESPBots = "Also draws the ESP on bots or NPCs you selected with the 3D select key. Great for aim training maps or PvE games, where the targets are not real players but you still want to track them easily.",
+	VESPRenderDistance = "Hides the ESP of anyone farther than this distance. Lower it on big maps to keep the screen clean and focus on nearby threats; for example 500 studs shows only the people who can reach you soon. 0 shows everyone.",
+	VESPDistanceUnit = "Picks the unit used for every distance shown by Logic: ESP text, off-screen arrows, radar and the Target HUD. Studs match Roblox; meters are easier to picture if you think in real-world distances.",
+	VESPTeamCheck = "Stops drawing your teammates so only enemies stand out. Turn it on in team modes to avoid a cluttered screen; leave it off in free-for-all games where everyone is an enemy.",
+	VESPTeamBasedColor = "Colors each player with their team color instead of your chosen colors. Handy in games with several teams, so you can tell at a glance who belongs to which side.",
+	VESPVisibleCheck = "Checks whether each target is in your line of sight or hidden behind a wall. Use it to know who you can actually shoot right now versus who is only behind cover.",
+	VESPWallMode = "What happens to targets behind walls when Wall Check is on. Hide: only visible targets are drawn, for a clean screen. Tint: everyone stays visible but hidden ones use the Behind-Wall Color, so you still know where they are.",
+	VESPWallColor = "The color used for targets hidden behind walls when Behind Walls is set to Tint. Pick something clearly different from your normal color, such as red, so you instantly know who is behind cover.",
+	VESPBox = "Draws a box around every target. It is the clearest way to see where a player is and how far away they are, because the box gets smaller with distance.",
+	VESPBoxType = "The shape of the box. 2D: a classic flat rectangle. Corner: only the four corners, cleaner and less distracting. 3D: a box that rotates with the target, showing which way it faces.",
+	VESPBoxColor = "The color of the box lines. Choose a color that contrasts with the maps you play, for example white or cyan on dark maps.",
+	VESPBoxSizing = "How the box is sized. Bounding: wraps the whole model including tools and accessories. Compact: a steady human-sized box that does not jump around when the target swings a sword or holds a big item.",
+	VESPCornerLength = "How long the corner marks are when the box style is Corner. Short corners keep the screen cleaner; long ones are easier to see from far away.",
+	VESPOutlineThickness = "How thick the box lines are. Thicker lines are easier to see on far targets; thinner lines keep close fights clean.",
+	VESPOutline = "Adds a dark edge around the box lines so they stay readable on any background, from bright snow to dark caves.",
+	VESPOutlineColor = "The color of the dark edge around the box. Black works on most maps; change it if your box color needs a different contrast.",
+	VESPGlow = "Adds a soft glow around the box. Makes targets pop out more in busy scenes, at the cost of a slightly heavier look.",
+	VESPGlowSize = "How wide the glow spreads around the box. Small values give a subtle halo; big values make targets very noticeable.",
+	VESPGlowIntensity = "How strong the glow is. Raise it if targets get lost in bright maps; lower it for a cleaner screen.",
+	VESPFillBox = "Fills the inside of the box with a see-through color. It makes targets much easier to spot at long range, where the box lines alone become thin.",
+	VESPFillColor = "The color used to fill the box. Use the transparency slider in the color picker to keep the target itself visible through the fill.",
+	VESPFillGradient = "Makes the fill fade from top to bottom, so it covers less of the target while still highlighting it. A softer look than a flat fill.",
+	VESPName = "Shows each target's name above or below the box, so you know exactly who you are looking at.",
+	VESPNameColor = "The color of the names. Pick one that stays readable on your usual maps.",
+	VESPNameType = "Which name is shown. Name: the unique @username. Display Name: the name players chose, which can be duplicated. Both: shows both, useful to tell apart players who copy someone's display name.",
+	VESPNameCase = "Changes how names are written: as they are, all upper case or all lower case. Upper case is easier to read at small sizes.",
+	VESPDistance = "Shows how far each target is from you. Helps you decide who to deal with first and whether a target is in range of your weapon.",
+	VESPEquippedItem = "Shows the tool each target is holding. Lets you see who has a dangerous weapon out before they reach you.",
+	VESPShowTeamFlag = "Shows each player's team next to the name. Useful in modes with several teams where colors alone can be confusing.",
+	VESPProfilePicture = "Shows each player's avatar picture next to the name, so you can recognise friends or known players instantly.",
+	VESPInfoColor = "The color of the extra text (distance, item, team). Keeping it different from the name color makes the name stand out.",
+	VESPTextPos = "Where the name and info text sit: above or below the box. Move it if the text covers what you need to see, such as the target's head.",
+	VESPFont = "The font used for ESP text. Pick the one you read most comfortably; Code and Tahoma stay sharp at small sizes.",
+	VESPTextSize = "How big the ESP text is. Bigger is easier to read from far away; smaller keeps the screen tidy when many players are close.",
+	VESPTextOutline = "Adds a dark edge around the text so it stays readable on bright backgrounds.",
+	VESPTextBackground = "Puts a dark strip behind the text. The most readable option on very busy or bright maps.",
+	VESPTextGradient = "Gives the text a soft color gradient for a more stylish look. Purely visual.",
+	VESPHealthBar = "Draws a bar next to the box showing each target's health. Lets you spot weak targets you can finish quickly.",
+	VESPHealthText = "Shows the health as a number. More precise than the bar when you need to know exactly how many hits are left.",
+	VESPHealthBarSide = "Which side of the box the health bar is drawn on. Choose the side that does not overlap your name text.",
+	VESPHealthBarWidth = "How thick the health bar is. Thicker bars are easier to read from far away.",
+	VESPHealthTextFormat = "How the health number is written: current and max (75/100), current only (75) or a percentage (75%). Percent is the quickest to read across games with different max health.",
+	VESPHealthColor = "The color of a full health bar.",
+	VESPHealthBased = "Makes the health color shift toward the Low Health Color as the target gets hurt, so badly wounded enemies stand out without reading numbers.",
+	VESPHealthLowColor = "The color the health bar reaches when the target is almost dead. Red is the usual choice because it reads as danger or an easy kill.",
+	VESPChams = "Fills the exact shape of every target with color, even through walls. The easiest way to see where enemies are, which way they face and what pose they are in.",
+	VESPChamsColor = "The color used to fill the targets' bodies.",
+	VESPChamsMode = "How the body fill looks. Flat: one solid color, the easiest to see. Shaded: keeps light and depth, so you can still read the pose and direction of the target.",
+	VESPChamsOpacity = "How solid the body fill is. Lower values let you see the real character through the color; higher values make targets stand out more.",
+	VESPChamsRendering = "Static: the fill stays the same. Pulse: the fill breathes in and out, drawing your eye to targets in busy scenes.",
+	VESPChamsPulseSpeed = "How fast the fill pulses when Animation is set to Pulse. Slow pulses are calm; fast pulses grab attention.",
+	VESPSkeleton = "Draws lines along each target's bones. Shows exactly how a player is standing, crouching or turning, even when the body is hidden.",
+	VESPSkeletonColor = "The color of the skeleton lines.",
+	VESPSkeletonThickness = "How thick the skeleton lines are. Thicker lines are easier to read on far targets.",
+	VESPSkeletonOutline = "Adds a dark edge to the skeleton lines so they stay readable on bright backgrounds.",
+	VESPHeadDot = "Draws a dot on each target's head. Helps you line up head shots and see where heads are at a distance.",
+	VESPHeadDotColor = "The color of the head dot.",
+	VESPHeadDotSize = "How big the head dot is compared to the head. Smaller dots are more precise; bigger dots are easier to see.",
+	VESPHeadDotFilled = "Filled: a solid dot that is easy to spot. Off: a thin ring that marks the head without hiding it.",
+	VESPHeadDotGlow = "Adds a soft glow around the head dot so it stays visible on bright maps.",
+	VESPSnaplines = "Draws a line from a point on your screen to every target. Even targets that are tiny or partly hidden become easy to find, because the lines lead your eye to them.",
+	VESPSnaplineColor = "The color of the snaplines.",
+	VESPSnaplineOrigin = "Where the snaplines start: the top, center or bottom of your screen, or your mouse. Bottom is the classic choice; Mouse shows how far each target is from your aim.",
+	VESPSnaplineThickness = "How thick the snaplines are.",
+	VESPTracer = "Draws a line from a point on your screen to a chosen point on every target, like a laser pointer. Useful to see exactly where targets stand relative to you.",
+	VESPTracerColor = "The color of the tracer lines.",
+	VESPTracerOrigin = "Where the tracers start: the top, center or bottom of your screen, or your mouse.",
+	VESPTracerTarget = "Which point of the target the tracer ends on: the body, the head or the feet. Head is the most useful for aiming.",
+	VESPTracerThickness = "How thick the tracer lines are.",
+	VESPOOFArrow = "Shows an arrow at the edge of your view pointing at targets that are off screen. You will know when someone is behind or beside you before they attack.",
+	VESPOOFArrowColor = "The color of the off-screen arrows.",
+	VESPOOFArrowSize = "How big the off-screen arrows are.",
+	VESPOOFArrowRadius = "How far from the center of the screen the arrows are drawn. A small distance keeps them close to your crosshair; a big one puts them near the screen edges.",
+	VESPOOFArrowDistance = "Writes the distance next to each arrow, so you know which off-screen target is closest and should be turned to first.",
+	VESPOOFArrowPulse = "Makes the arrows pulse so they catch your eye even when you are focused on a fight.",
+	VESPCrosshair = "Draws your own crosshair on the screen. Useful in games with no crosshair, with a hard-to-see one, or when you want the same crosshair in every game.",
+	VESPCrosshairColor = "The color of the crosshair. Bright colors like green or cyan stay visible on most maps.",
+	VESPCrosshairStyle = "The crosshair shape. Static: a still cross. Cross: arms that you can rotate and spin. Dot: a single precise dot.",
+	VESPCrosshairPosition = "Where the crosshair sits. Screen Center: for first-person games. Cursor: follows your mouse, for third-person or top-down games. Follow Target: moves onto the nearest target to help you line up.",
+	VESPCrosshairSize = "How long each arm of the crosshair is.",
+	VESPCrosshairGap = "The empty space in the middle of the crosshair. A small gap is more precise; a bigger gap keeps the target visible in the center.",
+	VESPCrosshairThickness = "How thick the arms are. Thick arms are easier to see; thin arms block less of the target.",
+	VESPCrosshairSegments = "How many arms the crosshair has (4 or 8).",
+	VESPCrosshairRotation = "Rotates the crosshair. 45° turns a plus into an X.",
+	VESPCrosshairSpin = "Makes the crosshair rotate continuously for a more noticeable style. 0 keeps it still.",
+	VESPCrosshairOutline = "Adds a dark edge around the crosshair so it stays visible on bright backgrounds.",
+	VESPCrosshairOutlineThickness = "How thick the dark edge around the crosshair is.",
+	VESPCrosshairCenterDot = "Adds a dot in the middle of the crosshair for extra precision.",
+	VESTargetHud = "Shows a small panel with the name, distance and health of the target closest to your aim. You get the key information without looking away from the fight.",
+	VESPHudPosition = "Puts the Target HUD at the top or the bottom of the screen. Choose the place that does not cover your game's own interface.",
+	VESPHudUsername = "Also shows the real @username in the HUD. Helpful when players use display names that look alike.",
+	VESPHudDistance = "Shows the target's distance in the HUD.",
+	VESPHudHealth = "Shows the target's health in the HUD, so you know how close it is to dying.",
+	VRadar = "A mini-map showing the players around you, even behind you and through walls. Perfect for knowing where everyone is without turning around. Drag it to move it; scroll over it to zoom.",
+	VRadarMode = "2D: a clean classic radar that is quick to read. 3D: rebuilds the nearby map from above, so you can see where players are compared with walls, buildings and floors.",
+	VRadarSize = "How big the radar is on screen. Bigger is easier to read; smaller hides less of the game.",
+	VRadarRange = "How far the radar reaches. Small ranges show close fights in detail, for example 100 studs in close-quarters games; big ranges give an overview on open maps.",
+	VRadarZoom = "Zooms the radar in or out. You can also scroll over the radar to change it quickly during a match.",
+	VRadarRotate = "ON: what is in front of you is always at the top, the most natural way to read it while moving. OFF: north is always up, like a real map, which helps when giving callouts.",
+	VRadarLock = "Keeps the radar where it is so you cannot drag it by accident during a fight.",
+	VRadarAvatars = "Shows each player's avatar picture on the radar, so you know who is who instantly. Off: simple dots for a minimal look.",
+	VRadarNames = "Writes each player's name next to their mark on the radar.",
+	VRadarDistance = "Writes how far each player is next to their mark on the radar.",
+	VRadarHealth = "Shows each player's health on the radar, so you can spot weak players from anywhere.",
+	VRadarTeamColors = "Colors each player's mark with their team color, so you can tell teams apart on the radar.",
+	VRadarTeammates = "Also shows your teammates on the radar. Turn it off to see only enemies.",
+	VRadarBots = "Also shows the bots you selected with the 3D select key (in orange). Perfect for training sessions on bot maps.",
+	VRadarClamp = "Players outside the radar range stay pinned to the edge, faded. You still know which direction they are in, even when they are far away.",
+	VRadarRings = "How many distance rings the radar draws. Rings help you judge distance at a glance.",
+	VRadarObstacles = "Draws the walls around you on the radar, so you can plan routes and see which players are behind cover.",
+	VRadarObstacleAlpha = "How visible the walls are on the radar. Lower it if the walls make the players hard to see.",
+	VRadarTilt = "The angle you look at the 3D map from. Low values give a more 3D view; 90 looks straight down, which is the easiest to read.",
+	VRadarFollowTilt = "Tilts the 3D map as you look up or down, so it always feels in line with your view.",
+	VRadarStyle = "Dark: a plain dark map that keeps players easy to see. Color: uses the real colors of the map parts, closer to what you see in game.",
+	VRadarDetail = "How much of the map the 3D radar rebuilds. High looks closest to the real map; Low runs lighter on slower PCs.",
+	VRadarHideRoofs = "Removes roofs from the 3D radar so you can see players inside buildings.",
+	VRadarRoofHeight = "How high above you a part has to be to count as a roof. Lower it if some roofs still block the view inside buildings.",
+	VRadarCompass = "Shows a compass strip with N, E, S and W and your heading. Useful for callouts with friends.",
+	VRadarCone = "Draws a cone showing where you are looking, so you can match the radar to your view quickly.",
+	VRadarColor = "The accent color of the radar: your mark, the north letter and enemy marks.",
+	VRadarOpacity = "How solid the radar background is. Lower it to see the game through the radar.",
+	WCameraFOVEnabled = "Changes how wide your view is. A wider view shows more around you, great for spotting flanks; a narrower one makes far targets bigger. Turning it off restores the game's own view.",
+	WCameraFOV = "Your field of view in degrees. 70 is the Roblox default; 90 to 100 shows much more of the sides; below 60 feels zoomed in.",
+	WZoom = "Hold a key to zoom in like a scope. Perfect for checking far targets in games without scopes. Releasing the key brings your normal view back.",
+	WZoomKey = "The key you hold to zoom in.",
+	WZoomFOV = "How strong the zoom is. Lower values zoom closer; for example 20 is roughly a 3.5x scope.",
+	WZoomSmooth = "Makes the zoom glide in and out instead of snapping, which is easier on the eyes.",
+	WZoomSpeed = "How fast the smooth zoom moves. Higher values feel snappier.",
+	WMaxZoom = "Lets you pull the camera farther back from your character than the game normally allows. Great for seeing more of your surroundings in third person.",
+	WMaxZoomDistance = "How far back the camera can go when Unlock Zoom Out is on.",
+	WFreecamEnabled = "Detaches the camera so you can fly around freely while your character stays in place. Useful for scouting a map, finding players or taking cinematic shots.",
+	WFreecamSpeed = "How fast the free camera flies. Lower it for precise shots; raise it to cross big maps.",
+	WFreecamBoost = "How many times faster you fly while holding Shift, to cross big maps quickly.",
+	WFreecamSmooth = "Smooth starts and stops for steady, cinematic camera movement instead of instant moves.",
+	WFreecamSensitivity = "How fast the free camera turns with the mouse.",
+	WFreecamInvertY = "Inverts up and down for mouse look, if you prefer flight-style controls.",
+	WFreecamLockCharacter = "Keeps your character completely still while you fly the camera, so it does not walk off or fall while you are away.",
+	WFreecamTeleportOnClick = "Left click anywhere to move your character there instantly, facing where you look. A fast way to get around a map. Clicks on this menu are ignored.",
+	WAmbience = "Changes the color of the ambient light. Brightening it makes dark areas easier to see into; a tint can also change the mood of the map.",
+	WAmbienceColor = "The ambient light color. Lighter grays brighten shadows; colored tints change the mood.",
+	WCustomBrightness = "Overrides how bright the world is. Raise it on dark maps to see enemies in shadows.",
+	WBrightness = "The world brightness. Around 2 to 3 makes most dark maps comfortable.",
+	WCustomExposure = "Overrides the camera exposure, like a photo camera. Useful when a map is too dark or too washed out.",
+	WExposureCompensation = "Positive values brighten the whole image; negative values darken it.",
+	WCustomTime = "Sets the time of day yourself. For example, force noon on a night map to see clearly.",
+	WClockTime = "The hour of the day: 12 is noon (brightest), 0 is midnight.",
+	WNoShadows = "Removes shadows so dark corners are easier to see into. It can also give a small FPS boost.",
+	WCustomFog = "Overrides the game's fog. Push it away to see much farther, or add it for atmosphere.",
+	WFogColor = "The color of the fog.",
+	WFogStart = "How far away the fog starts. Push it out to see farther before the fog begins.",
+	WFogDistance = "Where the fog becomes fully thick. A larger value gives a clear view of far areas.",
+	WGlow = "Makes bright surfaces glow (bloom) for a more vivid, cinematic look. Purely visual.",
+	WBloomIntensity = "How strong the glow is.",
+	WBloomSize = "How far the glow spreads around bright objects.",
+	WBloomThreshold = "How bright something must be to glow. Lower values make more things glow.",
+	WColorFilter = "Applies a color filter over the whole screen to change the look of the game, or to boost contrast so players stand out from the background.",
+	WColorFilterTint = "The tint color of the filter. White keeps the original colors.",
+	WSaturation = "How colorful the image is. Raise it for vivid colors; lower it toward gray for a calmer look.",
+	WContrast = "The difference between dark and bright. More contrast makes players stand out from backgrounds.",
+	WBlur = "Blurs the screen. Mostly for screenshots and cinematic shots; keep it off while playing.",
+	WBlurSize = "How strong the blur is.",
+	WWaypointName = "The name for the next waypoint you save, for example Spawn or Shop. Clear names make it easy to pick the right one later.",
+	WWaypointSelected = "The waypoint used by the travel and delete buttons. Choose a saved spot to go back to it.",
+	WWaypointTween = "Glides to the waypoint instead of teleporting instantly, for a smoother and less noticeable trip.",
+	WWaypointTweenSpeed = "How fast the glide to a waypoint is. Slower looks more natural; faster gets you there sooner.",
+	WWaypointVisualize = "Shows a marker on every saved waypoint in the world, so you can see where your spots are.",
+	WWaypointColor = "The color of the waypoint markers.",
+	WWaypointDistance = "Shows how far each waypoint is from you next to its marker.",
+	A3DMaster = "The main safety switch for 3D Aim. While it is off, nothing can select or track targets, even if you press the keys by accident. Turn it on when you want to use the aim assist.",
+	A3DEnabled = "Turns the aim assist on and off with your key. Toggle: press once to start, again to stop. Hold: helps only while you hold the key, so you stay in control. Always: helps whenever 3D Aim is enabled. For a single snap-and-click, use Flick Shot.",
+	A3DTrackingMethod = "How the assist moves your aim. Mouse Move: moves your cursor like your own hand would, works in almost every game. Camera: turns the camera directly, smoother in first-person shooters.",
+	A3DTargetSource = "Where targets come from. Memory: follows real players automatically, the usual choice in PvP. Select With Cursor: point at a bot, NPC or object and press the select key, and every similar target is tracked; ideal for aim trainers and PvE.",
+	A3DMemoryPart = "Which body part to aim at on players. Head: maximum damage, needs precision. Torso: the biggest and steadiest target. Closest Part: aims at whatever part is nearest your cursor, so you choose by moving your aim.",
+	A3DCursorPart = "Which part of a selected target to aim at. Selected Part: exactly where you selected it. Any other option, for example Head, always aims at that body part on every similar target.",
+	A3DAimPoint = "The exact point aimed at. HitPoint: the spot you clicked when selecting, repeated on every similar target. PartCenter: the middle of the part, the most stable choice. Random Point: a different spot each time, for a more natural look.",
+	A3DRandomPrecision = "How big the area for Random Point is, based on the target's real shape on screen. Small values keep shots near the center; large values use most of the body.",
+	A3DRandomSpread = "How freely the random spot can move inside that area. Low keeps spots near the center with small variations; 100% can land anywhere inside the area.",
+	A3DLimitNoTrack = "The assist only helps while your cursor is already on the target and lets go when you move off it. You stay in full control and can switch targets freely; it feels like a light helping hand instead of a lock.",
+	A3DLimitHold = "Adds resistance when you try to leave the target, so small slips do not pull you off it. Higher values feel stickier. A fast, big mouse move always breaks free.",
+	A3DStartOnTarget = "Never pulls your aim toward a target by itself: it only starts helping once you put the cursor on the target yourself. Use it if you want the assist to feel like your own aim.",
+	A3DSilhouetteShow = "Draws the target's shape that counts as on target: blue while the assist is helping, gray while it is paused. Handy to understand and tune Pause Off Target.",
+	A3DSticky = "Once a target is being tracked, the assist stays on it and does not jump to another one, so you finish one target before moving to the next.",
+	A3DRightClickStop = "Right click to stop the assist immediately. Useful when you need full manual control right away, for example to aim down sights on someone else.",
+	A3DFreeDynamic = "Aims at whichever body part is closest to your cursor and switches as you move, so you can pick head or body just by nudging your aim.",
+	A3DDynamicEase = "How easily Dynamic Closest Part switches between body parts. Higher switches as soon as you move toward another part; lower stays on the current part longer.",
+	A3DMaxStuds = "Only targets closer than this are tracked. Set it to your weapon's range, for example 300 studs, so the assist ignores enemies you cannot hit anyway. 0 means no limit.",
+	A3DShowMarker = "Marks the exact point the assist is aiming at, so you always know where it is going.",
+	A3DMarkerColor = "The color of the aim point marker.",
+	A3DSelMarker = "Shows a marker on the target you selected with the select key. It does not change the selection; it only shows or hides the marker.",
+	A3DSelMarkerPoint = "Where the selection marker sits. Selected Point: exactly where you pressed the select key. Part Center: the middle of the selected part.",
+	A3DSelMarkerColor = "The color of the selection marker.",
+	A3DKey = "Point at a 3D part or a 2D screen element and press this key to select it. Every similar target is then found automatically. Press it on empty space to clear the selection.",
+	A3DHoverHighlight = "While nothing is selected, outlines whatever is under your cursor, so you can see exactly what will be selected before you press the key.",
+	A3DHitboxSelection = "Shows an area around the cursor: the select key grabs any target touching it. Much easier for small or fast targets than pointing exactly.",
+	A3DHitboxShape = "The shape of the selection area: square or circle.",
+	A3DHitboxColor = "The color of the selection area.",
+	A3DHitboxWidth = "How wide the selection area is (its diameter when it is a circle). Wider is more forgiving.",
+	A3DHitboxHeight = "How tall the selection area is (square only).",
+	A3DMulti = "Lets you select several different kinds of target at once, for example two types of bots, and track all of them.",
+	A3DOnlySelected = "ON: only what you selected, and targets similar to it, is tracked. OFF: when nothing is selected, other valid targets can be picked up automatically.",
+	A3DSkipBackdrops = "The select key ignores terrain and huge parts such as floors and big walls, so you never select the scenery by accident.",
+	A3DIgnoreInvisible = "Ignores invisible parts, so the assist never aims at something you cannot see.",
+	A3DFamilyMatch = "How similar other targets must be to the one you selected. Strict: only identical ones. Balanced: recommended. Relaxed: also catches close variations, for example the same bot with a different hat.",
+	A3DAncestorDepth = "How much of the surroundings (the folders and models the part is in) must match when finding similar targets. Raise it if unrelated parts get selected; lower it if real targets are missed.",
+	A3DWallCheck = "Ignores targets behind walls, so the assist only helps with targets you can actually hit.",
+	A3DWallCheckLimitEnabled = "Still allows a target that is only just behind a wall edge, so you do not lose it when it peeks around a corner.",
+	A3DWallCheckLimit = "How many pixels behind a wall edge a target can be and still count as visible.",
+	A3DHealthCheck = "Ignores dead targets, so the assist never wastes time on them.",
+	A3DTeamCheck = "Ignores your teammates. Bots and NPCs are not affected.",
+	A3DPriority = "Which target is chosen first when several are available. Closest: nearest to you. ScreenCenter: nearest to your crosshair, the most natural feel. You can combine options, for example Closest + Smallest.",
+	A3DCheckCanQuery = "Ignores parts the game's raycasts cannot detect, which are usually decorations or hidden helper parts.",
+	A3DRequireCanCollide = "Ignores parts you can walk through, such as effects and decorations.",
+	A3DIgnoreFading = "Ignores targets that are fading out, so you do not waste time on targets that are already disappearing.",
+	A3DFadeThreshold = "How faded a target must be to be ignored. Lower values skip targets earlier in their fade.",
+	A3DIgnoreStale = "Ignores targets that have not moved for a while. Useful in games full of standing dummies when only moving targets matter.",
+	A3DStaleTime = "How many seconds without movement before a target counts as idle.",
+	A3DShowFOV = "Draws the FOV circle on screen, so you can see the area where the assist looks for targets.",
+	A3DOnlyInFOV = "ON: only helps with targets inside the FOV circle, so you decide which area matters. OFF: can help with targets anywhere on screen.",
+	A3DFOVRadius = "The size of the FOV circle. A small circle (around 80 px) only helps when you are already close to the target; a big one reaches far across the screen.",
+	A3DTrackOffscreen = "When no target is on screen, turns you toward the nearest one, even behind you. Great for never losing track of enemies.",
+	A3DFOVThickness = "How thick the FOV circle line is.",
+	A3DFOVTransparency = "How see-through the FOV circle line is.",
+	A3DFOVFilled = "Fills the FOV circle with a light color so the area is easier to see.",
+	A3DFOVFillTransparency = "How see-through the FOV fill is.",
+	A3DFOVColor = "The color of the FOV circle.",
+	A3DSmoothMode = "How the aim moves toward the target. Exponential: fast at first and gentle at the end, the most natural (recommended). Factor: steady catch-up. Constant: the same speed at any distance. Instant: jumps straight on.",
+	A3DSpeed = "How fast Exponential smoothing moves. Low values feel like a light pull; high values lock on almost instantly. Start around 15 to 25 and adjust.",
+	A3DFactor = "How much of the remaining distance is covered every frame with Factor smoothing. 0.1 is gentle; 0.5 is very fast.",
+	A3DPixelsPerSecond = "How many pixels per second the aim moves with Constant smoothing. Higher values reach the target sooner.",
+	A3DSmoothnessEnabled = "Lets you set different smoothing for horizontal and vertical movement, for example fast side-to-side tracking with steadier up-and-down to avoid shaking.",
+	A3DSmoothnessX = "Extra smoothing for left and right movement. Higher values make horizontal tracking calmer.",
+	A3DSmoothnessY = "Extra smoothing for up and down movement. Higher values make vertical tracking calmer, useful against jumping targets.",
+	A3DStrength = "How strongly the aim follows the target. Low values give a light, subtle help that feels like your own aim; high values give a firm, precise lock.",
+	A3DJitter = "Adds a tiny random shake to the movement so it looks more human (Mouse Move only). Keep it small, 1 to 3 px.",
+	A3DFlickEnabled = "Makes the first move to a new target a quick snap, then switches to your normal smooth tracking. You get fast target acquisition and smooth follow-up. Flick Shot has its own separate settings.",
+	A3DFlickFinishRadius = "How close to the target the snap must get before smooth tracking takes over. Bigger values give shorter snaps.",
+	A3DFlickSmoothMode = "How the snap moves. Exponential: fast but natural (recommended). Factor: steady. Constant: same speed at any distance. Instant: jumps straight onto the target.",
+	A3DFlickSpeed = "How fast the snap is. Low values give a gentle glide; high values give a near-instant snap.",
+	A3DFlickFactor = "How much of the remaining distance the snap covers every frame with Factor.",
+	A3DFlickPixelsPerSecond = "How many pixels per second the snap moves with Constant.",
+	A3DFlickSmoothnessEnabled = "Gives the snap its own horizontal and vertical smoothing, separate from tracking.",
+	A3DFlickSmoothnessX = "Smooths the left and right part of the snap. Higher values give a softer horizontal snap.",
+	A3DFlickSmoothnessY = "Smooths the up and down part of the snap. Higher values give a softer vertical snap.",
+	A3DFlickStrength = "How strongly the snap pulls toward the target. Lower values give a lighter, more natural flick.",
+	A3DFlickJitter = "Adds a tiny random shake to the snap so it looks more human (Mouse Move only).",
+	A3DAdjustFlick = "If your aim drifts too far from the target, a quick correction brings it back on, so you never lose the target completely during a fight.",
+	A3DAdjustSilhouette = "Makes the correction area follow the target's real shape instead of a box, for a more natural feel on characters.",
+	A3DAdjustFlickRadius = "How far from the target you can drift before the correction starts. Bigger values give you more freedom before it helps.",
+	A3DAdjustFlickSpeed = "How fast the correction brings you back. Low is gentle; high is immediate.",
+	A3DLimitShow = "Draws the correction area around the target so you can see it and tune it.",
+	A3DPredictionEnabled = "Aims slightly ahead of moving targets, so you stay on them instead of always lagging behind. Very useful against fast strafing players and for slow projectiles.",
+	A3DPredictionTime = "How far ahead to aim, in seconds. Raise it if you keep falling behind moving targets; lower it if you overshoot.",
+	A3DPredictionX = "Reduces the sideways lead. Raise it if you overshoot targets moving left and right.",
+	A3DPredictionY = "Reduces the vertical lead. Raise it if you overshoot jumping or falling targets.",
+	A3DPredictionPing = "Works out the lead for you using how the target moves, how far it is and your connection lag. The easiest choice on laggy servers or if you do not want to tune the lead by hand.",
+	A3DShotEnabled = "A one-press snap-and-click that works together with your Aim Assist mode. Press its key and the aim flicks onto the target and clicks once it is really on it. Great for snipers and one-tap weapons while you keep normal tracking for everything else.",
+	A3DFlickAnyPart = "ON: clicks as soon as the real cursor (or the camera center) is over any visible part of the target, the fastest option. OFF: waits until the cursor is within the Finish Radius of the aim point, for precise head shots.",
+	A3DShotFinishRadius = "How close to the aim point the cursor must be before clicking, when First Body Part Reached is off. Smaller values are more precise but a little slower.",
+	A3DShotConfirm = "Only clicks when the cursor is on the target's visible body now and will still be on it when the click lands, counting your and the target's movement. Prevents wasted shots on empty space.",
+	A3DShotLatency = "Extra look-ahead for the hit check, on top of one frame. Raise it a little, for example 10 to 20 ms, if clicks still land just behind fast targets.",
+	A3DShotTimeout = "If no confirmed hit happens in this time, the flick is cancelled without clicking, so you never get a random late shot.",
+	A3DShotSmoothMode = "How the flick moves. Exponential: fast but natural (recommended). Factor: steady. Constant: same speed at any distance. Instant: jumps straight onto the target.",
+	A3DShotSpeed = "How fast the flick is. Low values give a gentle glide; high values give a near-instant snap.",
+	A3DShotFactor = "How much of the remaining distance the flick covers every frame with Factor.",
+	A3DShotPixelsPerSecond = "How many pixels per second the flick moves with Constant.",
+	A3DShotSmoothnessEnabled = "Gives the flick its own horizontal and vertical smoothing.",
+	A3DShotSmoothnessX = "Smooths the left and right part of the flick.",
+	A3DShotSmoothnessY = "Smooths the up and down part of the flick.",
+	A3DShotStrength = "How strongly the flick pulls toward the target. Lower values feel lighter and more natural.",
+	A3DShotJitter = "Adds a tiny random shake to the flick so it looks more human (Mouse Move only).",
+	A3DTriggerBotEnabled = "Clicks for you automatically whenever your cursor is over a valid target. Lets you focus on aiming while it takes care of the timing. Choose Toggle, Hold or Always with right click on the key.",
+	A3DTriggerVisibleCheck = "Only clicks when the target is not behind a wall, so you do not waste shots or give away your position.",
+	A3DTriggerTeamCheck = "Never clicks on your teammates.",
+	A3DTriggerHitboxMul = "Scales how big the target counts as for the trigger. Below 1 needs a more precise aim; above 1 fires earlier around the edges.",
+	A3DTriggerDelay = "Waits this long after reaching a target before the first click. A small delay, like 30 to 60 ms, looks more human.",
+	A3DTriggerRelease = "The minimum time between clicks while you stay on a target. Match it to your weapon's fire rate to avoid wasted clicks.",
+	MoveEnabled = "Your character instantly faces the direction you move, for sharper strafing and quicker turns in fights.",
+	RespectShiftLock = "Keeps Shift Lock working normally while Movement Assist is on, so you can still use it when you need it.",
+	GroundSpeed = "How fast your character turns while on the ground. Higher values feel snappier.",
+	AirSpeed = "How fast your character turns in the air. Higher values give better air control.",
+	MoveThreshold = "How much you need to move before your character starts turning. Raise it to ignore tiny accidental inputs.",
+	KeepFacingIdle = "Keeps facing the last direction when you stop moving, instead of letting the game turn you.",
+	InfiniteTorque = "Uses unlimited turning force, so nothing in the game can slow your rotation down.",
+	MaxTorque = "The maximum turning force when Infinite Torque is off. Lower values feel heavier.",
+	Rigidity = "Turns instantly with no smoothing, for the fastest possible direction changes.",
+	LimitTurnRate = "Caps how fast your character can turn, for a smoother, more natural look.",
+	MaxAngularVelocity = "The maximum turning speed when Limit Turn Speed is on.",
+	AirSplit = "While jumping, A or D alone turns fast for sharp air strafes, while W or S keep the gentler speed below for control.",
+	AirWASDSpeed = "Turning speed in the air while you use W or S. Lower values are more stable.",
+	AirLateralTolerance = "How much W or S can be mixed in and still count as a pure A or D strafe. Lower is stricter.",
+	AirSpinLimit = "Prevents wild spins when you change direction a lot in the air, keeping your movement under control.",
+	AirSpinMaxAngVel = "The maximum spin speed in the air when the limit is on.",
+	AirSpinMinAngle = "Only direction changes bigger than this angle are limited. 0 limits all of them.",
+	MenuKey = "The key that opens and closes this menu. Pick a key you never use in games. Default: Right Control.",
+	CPUMode = "How often the visuals refresh. Auto (recommended) watches your FPS and slows the visuals only when the game struggles. Low, Medium and High are fixed rates for slower or faster PCs. Aiming, detection and movement always run at full speed.",
+}
 
 local function addDesc(page, opts)
 	local base = rawget(page, "base") or page
@@ -9811,6 +10111,11 @@ local function addDesc(page, opts)
 	end
 	base.descMark = #page.keys
 	local desc = opts and opts.desc
+	local help = keys[1] and Theme.help[keys[1]]
+	if help then
+		local tail = desc and desc:match("(Left click the key to change it.*)$")
+		desc = help .. (tail and (" " .. tail) or "")
+	end
 	if not desc and #keys == 0 then return end
 	for _, child in ipairs(page.frame:GetChildren()) do
 		if child:IsA("GuiObject") and child.LayoutOrder == page.order then
@@ -16074,6 +16379,58 @@ function Theme.groupBox(page, column, title)
 	return setmetatable({ frame = inner, order = 0, title = head, box = box, base = rawget(page, "base") or page }, { __index = page })
 end
 
+function Theme.boxPage(page)
+	local frame = page.frame
+	local items = {}
+	for _, child in ipairs(frame:GetChildren()) do
+		if child:IsA("GuiObject") then table.insert(items, child) end
+	end
+	table.sort(items, function(a, b) return a.LayoutOrder < b.LayoutOrder end)
+	local sections, options = 0, 0
+	for _, item in ipairs(items) do
+		if item:GetAttribute("Section") and item:FindFirstChild("Title") then
+			sections += 1
+		elseif Theme.rowKeys[item] then
+			options += 1
+		end
+	end
+	if sections < 2 or options < 9 then return end
+	local groups, current = {}, nil
+	for _, item in ipairs(items) do
+		local title = item:GetAttribute("Section") and item:FindFirstChild("Title")
+		if title then
+			current = { title = title.Text, items = {}, section = item, weight = 30 }
+			table.insert(groups, current)
+		elseif current then
+			table.insert(current.items, item)
+			local h = item.Size.Y.Offset
+			current.weight += (h > 0 and h or 20) + 5
+		end
+	end
+	local left, right = Theme.groupColumns(page)
+	local heights = { 0, 0 }
+	for _, g in ipairs(groups) do
+		local side = heights[1] <= heights[2] and 1 or 2
+		heights[side] += g.weight
+		g.box = Theme.groupBox(page, side == 1 and left or right, g.title)
+		local layout = g.box.frame:FindFirstChildOfClass("UIListLayout")
+		if layout then layout.HorizontalAlignment = Enum.HorizontalAlignment.Right end
+		g.section.Parent = nil
+		for _, item in ipairs(g.items) do item.Parent = g.box.frame end
+	end
+	local function syncBoxes()
+		for _, g in ipairs(groups) do
+			local any = false
+			for _, item in ipairs(g.items) do
+				if item.Visible then any = true break end
+			end
+			g.box.box.Visible = any
+		end
+	end
+	table.insert(page.refreshers, syncBoxes)
+	syncBoxes()
+end
+
 function Theme.note(page, text, color)
 	local l = Instance.new("TextLabel")
 	l.Size = UDim2.new(1, 0, 0, 0)
@@ -17339,6 +17696,12 @@ do
 	p = root
 	register(updateSummary, p)
 	refreshFiles()
+end
+for _, catName in ipairs({ "Aim", "Visuals", "Misc" }) do
+	local cat = Categories[catName]
+	if cat then
+		for _, name in ipairs(cat.list) do Theme.boxPage(cat.pages[name]) end
+	end
 end
 Categories[SET].active = "General Interface"
 
