@@ -9250,7 +9250,7 @@ end
 
 local function buildUI()
 
-local FULL_SIZE = UDim2.fromOffset(500, 440)
+local FULL_SIZE = UDim2.fromOffset(580, 440)
 local Window = Instance.new("Frame")
 Window.Name = "Window"
 Window.Size = FULL_SIZE
@@ -16198,9 +16198,10 @@ do
 			lockText = NA,
 		})
 	end
+	p.boxSplit = "Field of View"
+	createSection(p, "Field of View")
 	createBanner(p, "Global Mode is active: FOV controls are hidden", function() return Config.A3DGlobalMode end)
 	Theme.conditional(p, function() return not Config.A3DGlobalMode end, function()
-	createSection(p, "Field of View")
 	createToggle(p, "Show Circle", "A3DShowFOV", { lock = a3dFovLocked })
 	createToggle(p, "Only Inside FOV", "A3DOnlyInFOV", {
 		lock = a3dFovLocked,
@@ -16756,8 +16757,21 @@ function Theme.boxPage(page)
 	end
 	local left, right = Theme.groupColumns(page)
 	local heights = { 0, 0 }
-	for _, g in ipairs(groups) do
-		local side = heights[1] <= heights[2] and 1 or 2
+	local splitAt
+	for i, g in ipairs(groups) do
+		if page.boxSplit and g.title == page.boxSplit then splitAt = i end
+	end
+	if not splitAt then
+		local total = 0
+		for _, g in ipairs(groups) do total += g.weight end
+		local run = 0
+		for i, g in ipairs(groups) do
+			if i > 1 and run + g.weight * 0.5 > total * 0.5 then splitAt = i break end
+			run += g.weight
+		end
+	end
+	for i, g in ipairs(groups) do
+		local side = (splitAt and i >= splitAt) and 2 or 1
 		heights[side] += g.weight
 		g.box = Theme.groupBox(page, side == 1 and left or right, g.title)
 		local layout = g.box.frame:FindFirstChildOfClass("UIListLayout")
