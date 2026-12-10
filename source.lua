@@ -273,6 +273,27 @@ local Config = {
 	A3DFlickDeadzone = 0,
 	A3DFlickJitter = 0,
 	A3DFlickRoundOutput = true,
+	A3DShotEnabled = false,
+	A3DShotKey = Enum.KeyCode.Unknown,
+	A3DShotConfirm = true,
+	A3DShotLatency = 0,
+	A3DShotTimeout = 2,
+	A3DShotOnSwitch = true,
+	A3DShotMinDistance = 0,
+	A3DShotFinishRadius = 6,
+	A3DShotSmoothMode = "Exponential",
+	A3DShotSpeed = 50,
+	A3DShotFactor = 0.3,
+	A3DShotPixelsPerSecond = 2000,
+	A3DShotSmoothness = 0,
+	A3DShotSmoothnessEnabled = false,
+	A3DShotSmoothnessX = 0,
+	A3DShotSmoothnessY = 0,
+	A3DShotStrength = 1,
+	A3DShotMaxStep = 0,
+	A3DShotDeadzone = 0,
+	A3DShotJitter = 0,
+	A3DShotRoundOutput = true,
 
 	A3DFreeDynamic = false,
 	A3DDynamicEase = 0,
@@ -833,12 +854,12 @@ local SMOOTH_FIELDS = {
 	"Smoothness", "SmoothnessEnabled", "SmoothnessX", "SmoothnessY", "Strength", "Jitter", "MaxStep", "RoundOutput",
 }
 local SK = {}
-for _, prefix in ipairs({ "", "A3D", "Flick", "A3DFlick" }) do
+for _, prefix in ipairs({ "", "A3D", "Flick", "A3DFlick", "A3DShot" }) do
 	local t = {}
 	for _, f in ipairs(SMOOTH_FIELDS) do t[f] = prefix .. f end
 	SK[prefix] = t
 end
-local Rem = { [""] = { 0, 0 }, A3D = { 0, 0 }, Flick = { 0, 0 }, A3DFlick = { 0, 0 } }
+local Rem = { [""] = { 0, 0 }, A3D = { 0, 0 }, Flick = { 0, 0 }, A3DFlick = { 0, 0 }, A3DShot = { 0, 0 } }
 
 local function computeStep(dx, dy, dt, p, noRound, bypassDeadzone)
 	local C, K = Config, SK[p]
@@ -855,13 +876,13 @@ local function computeStep(dx, dy, dt, p, noRound, bypassDeadzone)
 		alpha = math.min(1, C[K.PixelsPerSecond] * dt / dist)
 	else
 		local speed = C[K.Speed]
-		if p == "Flick" or p == "A3DFlick" then
+		if p == "Flick" or p == "A3DFlick" or p == "A3DShot" then
 			speed = 0.4 + 119.6 * (math.clamp(speed, 1, 100) / 100) ^ 2
 		end
 		alpha = 1 - math.exp(-speed * dt)
 	end
 
-	local profileSmoothness = (p == "Flick" or p == "A3DFlick") and (C[K.Smoothness] or 0) or 0
+	local profileSmoothness = (p == "Flick" or p == "A3DFlick" or p == "A3DShot") and (C[K.Smoothness] or 0) or 0
 	alpha = math.clamp(alpha * (1 - profileSmoothness) * C[K.Strength], 0, 1)
 
 	local alphaX, alphaY = alpha, alpha
@@ -904,7 +925,7 @@ local Flick = {
 	s3D = { lastFrame = -1, id = nil, active = false, start = 0 },
 	keys = {},
 }
-for _, prefix in ipairs({ "Flick", "A3DFlick" }) do
+for _, prefix in ipairs({ "Flick", "A3DFlick", "A3DShot" }) do
 	Flick.keys[prefix] = {
 		OnSwitch = prefix .. "OnSwitch",
 		MinDistance = prefix .. "MinDistance",
@@ -914,7 +935,7 @@ end
 
 function Flick.speedOf(prefix)
 	local value = Config[SK[prefix].Speed]
-	if prefix == "Flick" or prefix == "A3DFlick" then
+	if prefix == "Flick" or prefix == "A3DFlick" or prefix == "A3DShot" then
 		return 0.4 + 119.6 * (math.clamp(value, 1, 100) / 100) ^ 2
 	end
 	return value
@@ -923,7 +944,7 @@ end
 function Flick.rate(prefix, dist)
 	local C, K = Config, SK[prefix]
 	local mode = C[K.SmoothMode]
-	local isFlick = prefix == "Flick" or prefix == "A3DFlick"
+	local isFlick = prefix == "Flick" or prefix == "A3DFlick" or prefix == "A3DShot"
 	local gain = (C[K.Strength] or 1) * (1 - (isFlick and (C[K.Smoothness] or 0) or 0))
 	local rate
 	if mode == "Instant" then
@@ -1065,17 +1086,24 @@ function Flick.blendStep(dx, dy, dt, trackPrefix, flickPrefix, w)
 end
 
 function Flick3DState.finishFlick3D()
+	local fromKey = Flick3DState.source == "key"
 	Flick3DState.flick3DPending = false
 	Flick3DState.flick3DStarted = 0
 	Flick3DState.flick3DTarget = nil
-	A3DTrackActive = false
-	A3DTrackHeld = false
+	Flick3DState.source = nil
+	Flick3DState.moveFrame = nil
+	Flick3DState.waitFrames = 0
+	if not fromKey then
+		A3DTrackActive = false
+		A3DTrackHeld = false
+	end
 	Flick.s3D.lastFrame = -1
 	Flick.s3D.id = nil
 	Flick.s3D.active = false
 	Flick.s3D.start = 0
 	Flick.s3D.blendStart = nil
 	Rem.A3D[1], Rem.A3D[2] = 0, 0
+	Rem.A3DShot[1], Rem.A3DShot[2] = 0, 0
 end
 
 local Dyn = { root = nil, list = {}, index = {}, count = 0, conns = {}, lastSwitch = 0 }
@@ -2055,35 +2083,15 @@ do
     local LOGIN_FOLDER = "Logic"
     local LOGIN_FILE = "Logic/login.json"
     local WEB = {
-        page = Color3.fromRGB(13, 14, 17),
-        glow = Color3.fromRGB(14, 91, 157),
-        line = Color3.fromRGB(38, 40, 46),
-        card = Color3.fromRGB(26, 27, 30),
-        cardBorder = Color3.fromRGB(36, 38, 43),
-        title = Color3.fromRGB(244, 245, 247),
-        caption = Color3.fromRGB(183, 186, 194),
-        help = Color3.fromRGB(162, 166, 175),
-        tabsBg = Color3.fromRGB(21, 22, 25),
-        tabsBorder = Color3.fromRGB(56, 58, 65),
-        tabOn = Color3.fromRGB(40, 42, 48),
-        tabOnText = Color3.fromRGB(245, 246, 248),
-        tabOffText = Color3.fromRGB(174, 178, 187),
-        input = Color3.fromRGB(25, 26, 30),
-        inputBorder = Color3.fromRGB(65, 67, 75),
-        inputText = Color3.fromRGB(242, 243, 245),
-        placeholder = Color3.fromRGB(116, 122, 133),
-        focus = Color3.fromRGB(38, 127, 224),
-        button = Color3.fromRGB(20, 85, 233),
-        buttonHover = Color3.fromRGB(35, 101, 241),
-        buttonBusy = Color3.fromRGB(40, 62, 120),
-        secondary = Color3.fromRGB(32, 32, 37),
-        secondaryBorder = Color3.fromRGB(59, 59, 67),
-        secondaryText = Color3.fromRGB(230, 230, 233),
-        footer = Color3.fromRGB(100, 106, 117),
-        white = Color3.new(1, 1, 1),
+        button = Theme.Accent,
+        buttonHover = Theme.SliderTop,
+        buttonBusy = Theme.Elem,
+        input = Theme.Elem,
+        inputBorder = Theme.Border,
+        focus = Theme.Accent,
         status = {
-            info = { Color3.fromRGB(22, 28, 38), Color3.fromRGB(47, 61, 85), Color3.fromRGB(183, 201, 230) },
-            error = { Color3.fromRGB(42, 25, 28), Color3.fromRGB(113, 61, 66), Color3.fromRGB(240, 179, 184) },
+            info = { Theme.Elem, Theme.Border, Theme.Sub },
+            error = { Color3.fromRGB(34, 22, 23), Theme.Off, Color3.fromRGB(235, 176, 180) },
         },
     }
     local gate = { rememberMe = true, saved = nil, destroyed = false, order = 0 }
@@ -2096,56 +2104,88 @@ do
         object.Parent = parent
         return object
     end
-    local function round(object, radius)
-        mk("UICorner", { CornerRadius = radius }, object)
+    local function styled(object, size, color)
+        Theme.label(object, size, color)
+        return object
     end
 
     local overlay = mk("Frame", {
-        Name = "LogicAuthGate", Size = UDim2.fromScale(1, 1), BackgroundColor3 = WEB.page,
-        BackgroundTransparency = 0.04, BorderSizePixel = 0, Active = true, ZIndex = 50, Visible = false,
+        Name = "LogicAuthGate", Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0),
+        BackgroundTransparency = 0.35, BorderSizePixel = 0, Active = true, ZIndex = 50, Visible = false,
     }, Screen)
-    for index, width in ipairs({ 560, 420, 280 }) do
-        local glow = mk("Frame", {
-            Name = "Glow", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
-            Size = UDim2.fromOffset(width, math.floor(width * 0.75)), BackgroundColor3 = WEB.glow,
-            BackgroundTransparency = 0.93, BorderSizePixel = 0, ZIndex = 50 + index,
-        }, overlay)
-        round(glow, UDim.new(0.5, 0))
-    end
-
-    local topBar = mk("Frame", {
-        Name = "TopBar", Size = UDim2.new(1, 0, 0, 54), BackgroundTransparency = 1, ZIndex = 60,
+    local window = mk("Frame", {
+        Name = "Window", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+        Size = UDim2.fromOffset(340, 420), BackgroundColor3 = Theme.Window, BorderSizePixel = 0,
+        Active = true, ZIndex = 51,
     }, overlay)
-    mk("Frame", {
-        Name = "Line", Position = UDim2.new(0, 0, 1, -1), Size = UDim2.new(1, 0, 0, 1),
-        BackgroundColor3 = WEB.line, BorderSizePixel = 0, ZIndex = 60,
-    }, topBar)
-    mk("TextLabel", {
-        Name = "Brand", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, RichText = true,
-        Text = 'Logic <font color="#8b909b" face="Gotham">/ Auth</font>', Font = Enum.Font.GothamBold,
-        TextSize = 15, TextColor3 = WEB.title, ZIndex = 61,
-    }, topBar)
-    mk("TextLabel", {
-        Name = "Footer", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -14),
-        Size = UDim2.new(1, 0, 0, 14), BackgroundTransparency = 1, Text = "LOGIC AUTH · LICENSE MANAGEMENT",
-        Font = Enum.Font.GothamMedium, TextSize = 10, TextColor3 = WEB.footer, ZIndex = 60,
-    }, overlay)
-
-    local card = mk("Frame", {
-        Name = "Card", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 6),
-        Size = UDim2.fromOffset(384, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = WEB.card,
-        BackgroundTransparency = 0.03, BorderSizePixel = 0, Active = true, ZIndex = 60,
-    }, overlay)
-    round(card, UDim.new(0, 13))
-    Theme.border(card, WEB.cardBorder, 1)
-    mk("UIPadding", {
-        PaddingTop = UDim.new(0, 30), PaddingBottom = UDim.new(0, 28),
-        PaddingLeft = UDim.new(0, 28), PaddingRight = UDim.new(0, 28),
-    }, card)
+    local accentBorder = mk("Frame", {
+        Name = "AccentBorder", Position = UDim2.fromOffset(1, 1), Size = UDim2.new(1, -2, 1, -2),
+        BackgroundColor3 = Theme.Title, BorderSizePixel = 0, ZIndex = 51,
+    }, window)
+    local body = mk("Frame", {
+        Name = "Body", Position = UDim2.fromOffset(1, 1), Size = UDim2.new(1, -2, 1, -2),
+        BackgroundColor3 = Theme.Body, BorderSizePixel = 0, ZIndex = 51,
+    }, accentBorder)
+    styled(mk("TextLabel", {
+        Name = "Title", Position = UDim2.fromOffset(8, 0), Size = UDim2.new(0, 150, 0, 24),
+        BackgroundTransparency = 1, Text = "Logic", TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 52,
+    }, body), 17, Theme.TitleText)
+    styled(mk("TextLabel", {
+        Name = "Subtitle", AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -8, 0, 0),
+        Size = UDim2.new(0, 150, 0, 24), BackgroundTransparency = 1, Text = "Login",
+        TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 52,
+    }, body), 15, Theme.Sub)
+    local frameBox = mk("Frame", {
+        Name = "FrameBox", Position = UDim2.fromOffset(1, 24), Size = UDim2.new(1, -2, 1, -25),
+        BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 52,
+    }, body)
+    Theme.border(frameBox, Theme.FrameLine)
+    local well = mk("Frame", {
+        Name = "Well", Position = UDim2.fromOffset(6, 29), Size = UDim2.new(1, -12, 1, -35),
+        BackgroundColor3 = Theme.Well, BorderSizePixel = 0, ZIndex = 52,
+    }, body)
+    Theme.border(well, Theme.WellLine)
+    local tabBar = mk("Frame", {
+        Name = "Tabs", Position = UDim2.fromOffset(6, 29), Size = UDim2.new(1, -12, 0, 18),
+        BackgroundTransparency = 1, ZIndex = 53,
+    }, body)
     mk("UIListLayout", {
-        SortOrder = Enum.SortOrder.LayoutOrder, HorizontalAlignment = Enum.HorizontalAlignment.Center,
-        Padding = UDim.new(0, 0),
-    }, card)
+        FillDirection = Enum.FillDirection.Horizontal, SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 3),
+    }, tabBar)
+    local function gateTab(text, order, selected)
+        local button = mk("TextButton", {
+            Name = text, Size = UDim2.new(0.5, -1.5, 1, 0), Text = text, LayoutOrder = order, ZIndex = 54,
+        }, tabBar)
+        Theme.tab(button)
+        mk("Frame", {
+            Name = "Seam", Position = UDim2.new(0, 0, 1, 0), Size = UDim2.new(1, 0, 0, 1),
+            BackgroundColor3 = Theme.Well, BorderSizePixel = 0, Visible = false, ZIndex = 55,
+        }, button)
+        Theme.paintTab(button, selected)
+        return button
+    end
+    gateTab("Login", 1, true)
+    local recoverTab = gateTab("Recover", 2, false)
+    mk("Frame", {
+        Name = "PanelTop", Position = UDim2.fromOffset(10, 51), Size = UDim2.new(1, -20, 0, 1),
+        BackgroundColor3 = Theme.Section, BorderSizePixel = 0, ZIndex = 54,
+    }, body)
+    mk("Frame", {
+        Name = "PanelShade", Position = UDim2.fromOffset(10, 52), Size = UDim2.new(1, -20, 0, 1),
+        BackgroundColor3 = Theme.SectionShade, BorderSizePixel = 0, ZIndex = 54,
+    }, body)
+
+    local content = mk("Frame", {
+        Name = "Content", Position = UDim2.fromOffset(10, 52), Size = UDim2.new(1, -20, 0, 0),
+        AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, ZIndex = 53,
+    }, body)
+    mk("UIPadding", {
+        PaddingTop = UDim.new(0, 10), PaddingBottom = UDim.new(0, 8),
+        PaddingLeft = UDim.new(0, 4), PaddingRight = UDim.new(0, 4),
+    }, content)
+    local contentLayout = mk("UIListLayout", {
+        SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 5),
+    }, content)
     local function place(object)
         gate.order += 1
         object.LayoutOrder = gate.order
@@ -2153,105 +2193,79 @@ do
     end
     local function gap(height)
         return place(mk("Frame", {
-            Name = "Gap", Size = UDim2.new(1, 0, 0, height), BackgroundTransparency = 1, ZIndex = 60,
-        }, card))
+            Name = "Gap", Size = UDim2.new(1, 0, 0, height), BackgroundTransparency = 1, ZIndex = 53,
+        }, content))
+    end
+    local function section(text)
+        local holder = place(mk("Frame", {
+            Name = "Section", Size = UDim2.new(1, 0, 0, 26), BackgroundTransparency = 1, ZIndex = 53,
+        }, content))
+        mk("Frame", {
+            Name = "Split", Position = UDim2.fromOffset(0, 4), Size = UDim2.new(1, 0, 0, 1),
+            BackgroundColor3 = Theme.Section, BorderSizePixel = 0, ZIndex = 54,
+        }, holder)
+        mk("Frame", {
+            Name = "Shade", Position = UDim2.fromOffset(0, 5), Size = UDim2.new(1, 0, 0, 1),
+            BackgroundColor3 = Theme.SectionShade, BorderSizePixel = 0, ZIndex = 54,
+        }, holder)
+        styled(mk("TextLabel", {
+            Name = "Title", AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 0, 1, 0),
+            Size = UDim2.new(1, 0, 0, 18), BackgroundTransparency = 1, Text = text,
+            TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 54,
+        }, holder), 15, Theme.Text)
     end
 
-    local icon = place(mk("Frame", {
-        Name = "Icon", Size = UDim2.fromOffset(60, 60), BackgroundColor3 = WEB.white, BorderSizePixel = 0, ZIndex = 61,
-    }, card))
-    round(icon, UDim.new(1, 0))
-    mk("UIGradient", {
-        Color = ColorSequence.new(Color3.fromRGB(33, 153, 233), Color3.fromRGB(8, 114, 198)), Rotation = 55,
-    }, icon)
-    local function lockPart(props, parent)
-        props.BorderSizePixel = 0
-        props.ZIndex = 63
-        return mk("Frame", props, parent or icon)
-    end
-    local lockBody = lockPart({ Position = UDim2.fromOffset(22.25, 27.75), Size = UDim2.fromOffset(15.5, 12.5), BackgroundTransparency = 1 })
-    round(lockBody, UDim.new(0, 2))
-    Theme.border(lockBody, WEB.white, 1.5)
-    local shackleClip = lockPart({ Position = UDim2.fromOffset(24, 16), Size = UDim2.fromOffset(12, 7), BackgroundTransparency = 1, ClipsDescendants = true })
-    local shackle = lockPart({ Position = UDim2.fromOffset(1.75, 2.75), Size = UDim2.fromOffset(8.5, 8.5), BackgroundTransparency = 1 }, shackleClip)
-    round(shackle, UDim.new(1, 0))
-    Theme.border(shackle, WEB.white, 1.5)
-    lockPart({ Position = UDim2.fromOffset(24.25, 23), Size = UDim2.fromOffset(1.5, 4.5), BackgroundColor3 = WEB.white })
-    lockPart({ Position = UDim2.fromOffset(34.25, 23), Size = UDim2.fromOffset(1.5, 4.5), BackgroundColor3 = WEB.white })
-    lockPart({ Position = UDim2.fromOffset(29.25, 32), Size = UDim2.fromOffset(1.5, 4), BackgroundColor3 = WEB.white })
+    styled(place(mk("TextLabel", {
+        Name = "Heading", Size = UDim2.new(1, 0, 0, 22), BackgroundTransparency = 1, Text = "Logic Panel",
+        TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 54,
+    }, content)), 20, Theme.Text)
+    local signUpButton = styled(place(mk("TextButton", {
+        Name = "Caption", Size = UDim2.new(1, 0, 0, 16), BackgroundTransparency = 1, AutoButtonColor = false,
+        RichText = true, Text = 'New to the panel? <font color="#d2d2d2"><u>Sign up</u></font>',
+        TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 54,
+    }, content)), 14, Theme.Sub)
 
-    gap(12)
-    place(mk("TextLabel", {
-        Name = "Title", Size = UDim2.new(1, 0, 0, 26), BackgroundTransparency = 1, Text = "Logic Panel",
-        Font = Enum.Font.GothamBold, TextSize = 22, TextColor3 = WEB.title, ZIndex = 61,
-    }, card))
-    gap(16)
-    local signUpButton = place(mk("TextButton", {
-        Name = "Caption", Size = UDim2.new(1, 0, 0, 18), BackgroundTransparency = 1, AutoButtonColor = false,
-        RichText = true, Text = 'New to the panel? <font color="#4c9af5">Sign up</font>', Font = Enum.Font.Gotham,
-        TextSize = 13, TextColor3 = WEB.caption, ZIndex = 61,
-    }, card))
-    gap(22)
-
-    local tabs = place(mk("Frame", {
-        Name = "Tabs", Size = UDim2.fromOffset(200, 36), BackgroundColor3 = WEB.tabsBg, BorderSizePixel = 0, ZIndex = 61,
-    }, card))
-    round(tabs, UDim.new(0, 12))
-    Theme.border(tabs, WEB.tabsBorder, 1)
-    local function webTab(text, second, active)
-        local button = mk("TextButton", {
-            Name = text, Position = second and UDim2.new(0.5, 1.5, 0, 3) or UDim2.fromOffset(3, 3),
-            Size = UDim2.new(0.5, -4.5, 1, -6), BackgroundColor3 = WEB.tabOn, BackgroundTransparency = active and 0 or 1,
-            BorderSizePixel = 0, AutoButtonColor = false, Text = text, Font = Enum.Font.GothamMedium, TextSize = 12,
-            TextColor3 = active and WEB.tabOnText or WEB.tabOffText, ZIndex = 62,
-        }, tabs)
-        round(button, UDim.new(0, 8))
-        return button
-    end
-    webTab("User/Pass", false, true)
-    local recoverTab = webTab("Recover", true, false)
-    gap(24)
-
-    local message = place(mk("TextLabel", {
+    local message = styled(place(mk("TextLabel", {
         Name = "Message", Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
         BackgroundColor3 = WEB.status.error[1], BorderSizePixel = 0, Text = "", TextWrapped = true,
-        TextXAlignment = Enum.TextXAlignment.Left, Font = Enum.Font.Gotham, TextSize = 13,
-        TextColor3 = WEB.status.error[3], Visible = false, ZIndex = 61,
-    }, card))
-    round(message, UDim.new(0, 7))
+        TextXAlignment = Enum.TextXAlignment.Left, Visible = false, ZIndex = 54,
+    }, content)), 14, WEB.status.error[3])
     local messageStroke = Theme.border(message, WEB.status.error[2], 1)
     mk("UIPadding", {
-        PaddingTop = UDim.new(0, 10), PaddingBottom = UDim.new(0, 10),
-        PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12),
+        PaddingTop = UDim.new(0, 6), PaddingBottom = UDim.new(0, 6),
+        PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8),
     }, message)
-    local messageGap = gap(16)
+    local messageGap = gap(0)
     messageGap.Visible = false
 
+    section("Account")
     local function webField(name, placeholder, secret)
+        styled(place(mk("TextLabel", {
+            Name = name .. "Label", Size = UDim2.new(1, 0, 0, 16), BackgroundTransparency = 1, Text = name,
+            TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 54,
+        }, content)), 14, Theme.Sub)
         local holder = place(mk("Frame", {
-            Name = name, Size = UDim2.new(1, 0, 0, 38), BackgroundColor3 = WEB.input, BorderSizePixel = 0, ZIndex = 61,
-        }, card))
-        round(holder, UDim.new(0, 7))
+            Name = name, Size = UDim2.new(1, 0, 0, 24), BackgroundColor3 = WEB.input, BorderSizePixel = 0, ZIndex = 54,
+        }, content))
+        mk("UICorner", { CornerRadius = Theme.Corner }, holder)
         local stroke = Theme.border(holder, WEB.inputBorder, 1)
-        local box = mk("TextBox", {
-            Name = "Input", Position = UDim2.fromOffset(11, 0), Size = UDim2.new(1, -22, 1, 0),
+        local box = styled(mk("TextBox", {
+            Name = "Input", Position = UDim2.fromOffset(6, 0), Size = UDim2.new(1, -12, 1, 0),
             BackgroundTransparency = 1, BorderSizePixel = 0, ClearTextOnFocus = false, Text = "",
-            PlaceholderText = placeholder, PlaceholderColor3 = WEB.placeholder, TextXAlignment = Enum.TextXAlignment.Left,
-            TextTruncate = Enum.TextTruncate.AtEnd, Font = Enum.Font.Gotham, TextSize = 13, TextColor3 = WEB.inputText,
-            ZIndex = 63,
-        }, holder)
+            PlaceholderText = placeholder, PlaceholderColor3 = Theme.KeyEmpty, TextXAlignment = Enum.TextXAlignment.Left,
+            TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 56,
+        }, holder), 15, Theme.Text)
         if secret then
             box.TextTransparency = 1
             box.PlaceholderText = ""
-            local mask = mk("TextLabel", {
+            local mask = styled(mk("TextLabel", {
                 Name = "Mask", Position = box.Position, Size = box.Size, BackgroundTransparency = 1, Text = placeholder,
-                TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
-                Font = Enum.Font.Gotham, TextSize = 13, TextColor3 = WEB.placeholder, ZIndex = 62,
-            }, holder)
+                TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 55,
+            }, holder), 15, Theme.KeyEmpty)
             box:GetPropertyChangedSignal("Text"):Connect(function()
                 local count = utf8.len(box.Text) or #box.Text
                 mask.Text = count == 0 and placeholder or string.rep("•", math.min(count, 48))
-                mask.TextColor3 = count == 0 and WEB.placeholder or WEB.inputText
+                mask.TextColor3 = count == 0 and Theme.KeyEmpty or Theme.Text
             end)
         end
         box.Focused:Connect(function() stroke.Color = WEB.focus end)
@@ -2259,71 +2273,66 @@ do
         return box
     end
     local usernameBox = webField("Username", "Username", false)
-    gap(16)
     local passwordBox = webField("Password", "Password", true)
-    gap(14)
+    gap(1)
 
     local rememberRow = place(mk("TextButton", {
         Name = "Remember", Size = UDim2.new(1, 0, 0, 18), BackgroundTransparency = 1, AutoButtonColor = false,
-        Text = "", ZIndex = 61,
-    }, card))
+        Text = "", ZIndex = 54,
+    }, content))
     local rememberBox = mk("Frame", {
-        Position = UDim2.fromOffset(0, 1), Size = UDim2.fromOffset(16, 16), BackgroundColor3 = WEB.button,
-        BorderSizePixel = 0, ZIndex = 62,
+        Position = UDim2.fromOffset(0, 3), Size = UDim2.fromOffset(12, 12), BorderSizePixel = 0, ZIndex = 55,
     }, rememberRow)
-    round(rememberBox, UDim.new(0, 4))
-    local rememberStroke = Theme.border(rememberBox, WEB.button, 1)
-    local rememberMark = mk("TextLabel", {
-        Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "✓", Font = Enum.Font.GothamBold,
-        TextSize = 12, TextColor3 = WEB.white, ZIndex = 63,
+    local rememberFill = mk("Frame", {
+        Position = UDim2.fromOffset(1, 1), Size = UDim2.fromOffset(10, 10), BorderSizePixel = 0, ZIndex = 56,
     }, rememberBox)
-    mk("TextLabel", {
-        Position = UDim2.fromOffset(24, 0), Size = UDim2.new(1, -24, 1, 0), BackgroundTransparency = 1,
-        Text = "Remember me on this device", TextXAlignment = Enum.TextXAlignment.Left, Font = Enum.Font.Gotham,
-        TextSize = 12, TextColor3 = WEB.help, ZIndex = 62,
-    }, rememberRow)
+    styled(mk("TextLabel", {
+        Position = UDim2.fromOffset(20, 0), Size = UDim2.new(1, -20, 1, 0), BackgroundTransparency = 1,
+        Text = "Remember me on this device", TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 55,
+    }, rememberRow), 15, Theme.Text)
     local function paintRemember()
-        rememberBox.BackgroundColor3 = gate.rememberMe and WEB.button or WEB.input
-        rememberStroke.Color = gate.rememberMe and WEB.button or WEB.inputBorder
-        rememberMark.Visible = gate.rememberMe
+        Theme.paintCheck(rememberBox, rememberFill, gate.rememberMe)
     end
-    gap(16)
+    gap(2)
 
-    local authButton = place(mk("TextButton", {
-        Name = "LogIn", Size = UDim2.new(1, 0, 0, 48), BackgroundColor3 = WEB.button, BorderSizePixel = 0,
-        AutoButtonColor = false, Text = "Log in to Logic Panel", Font = Enum.Font.GothamBold, TextSize = 13,
-        TextColor3 = WEB.white, ZIndex = 61,
-    }, card))
-    round(authButton, UDim.new(0, 8))
+    local authButton = styled(place(mk("TextButton", {
+        Name = "LogIn", Size = UDim2.new(1, 0, 0, 26), BackgroundColor3 = WEB.button, BorderSizePixel = 0,
+        AutoButtonColor = false, Text = "Log in to Logic Panel", ZIndex = 54,
+    }, content)), 15, Color3.new(1, 1, 1))
+    mk("UICorner", { CornerRadius = Theme.Corner }, authButton)
+    Theme.border(authButton, Theme.Border)
     authButton.MouseEnter:Connect(function()
         if not authBusy and not authPermanent then authButton.BackgroundColor3 = WEB.buttonHover end
     end)
     authButton.MouseLeave:Connect(function()
         if not authBusy and not authPermanent then authButton.BackgroundColor3 = WEB.button end
     end)
-    gap(18)
-    local helpButton = place(mk("TextButton", {
-        Name = "Help", Size = UDim2.new(1, 0, 0, 30), BackgroundTransparency = 1, AutoButtonColor = false,
-        RichText = true, TextWrapped = true,
-        Text = 'Need a license? <font color="#4c9af5">Create an account</font> and redeem it in your dashboard.',
-        Font = Enum.Font.Gotham, TextSize = 12, TextColor3 = WEB.help, ZIndex = 61,
-    }, card))
-    gap(14)
-    local destroyButton = place(mk("TextButton", {
-        Name = "Destroy", Size = UDim2.new(1, 0, 0, 34), BackgroundColor3 = WEB.secondary, BorderSizePixel = 0,
-        AutoButtonColor = false, Text = "Destroy Logic", Font = Enum.Font.GothamMedium, TextSize = 12,
-        TextColor3 = WEB.secondaryText, ZIndex = 61,
-    }, card))
-    round(destroyButton, UDim.new(0, 8))
-    local destroyStroke = Theme.border(destroyButton, WEB.secondaryBorder, 1)
+    local helpButton = styled(place(mk("TextButton", {
+        Name = "Help", Size = UDim2.new(1, 0, 0, 32), BackgroundTransparency = 1, AutoButtonColor = false,
+        RichText = true, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left,
+        Text = 'Need a license? <font color="#d2d2d2"><u>Create an account</u></font> and redeem it in your dashboard.',
+        ZIndex = 54,
+    }, content)), 14, Theme.Sub)
+    section("Session")
+    local destroyButton = styled(place(mk("TextButton", {
+        Name = "Destroy", Size = UDim2.new(1, 0, 0, 22), BackgroundColor3 = Theme.Elem, BorderSizePixel = 0,
+        AutoButtonColor = false, Text = "Destroy Logic", ZIndex = 54,
+    }, content)), 15, Theme.Text)
+    mk("UICorner", { CornerRadius = Theme.Corner }, destroyButton)
+    local destroyStroke = Theme.border(destroyButton, Theme.Border, 1)
     destroyButton.MouseEnter:Connect(function()
-        destroyStroke.Color = WEB.status.error[2]
+        destroyStroke.Color = Theme.Off
         destroyButton.TextColor3 = WEB.status.error[3]
     end)
     destroyButton.MouseLeave:Connect(function()
-        destroyStroke.Color = WEB.secondaryBorder
-        destroyButton.TextColor3 = WEB.secondaryText
+        destroyStroke.Color = Theme.Border
+        destroyButton.TextColor3 = Theme.Text
     end)
+    local function fitWindow()
+        window.Size = UDim2.fromOffset(340, math.ceil(contentLayout.AbsoluteContentSize.Y) + 92)
+    end
+    contentLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(fitWindow)
+    fitWindow()
 
     local function revealGate()
         gate.hidden = false
@@ -7564,6 +7573,7 @@ local function toggleTarget3D()
 end
 
 local function isA3DTrackingActive()
+	if Config.A3DMaster and Flick3DState.flick3DPending then return true end
 	if not (Config.A3DMaster and Config.A3DEnabled) then return false end
 	if Config.A3DMode == "Always" then return true end
 	if Config.A3DMode == "Hold" then return A3DTrackHeld end
@@ -7581,20 +7591,7 @@ local function toggleA3DTracking()
 			Flick3DState.finishFlick3D()
 		else
 			Config.A3DEnabled = true
-			A3DAutoAcquireSuppressed = false
-			if not Target3D or not Target3D.part or not Target3D.part.Parent then
-				acquireBest3D()
-			end
-			Flick3DState.flick3DPending = true
-			Flick3DState.flick3DStarted = clock()
-			Flick3DState.flick3DTarget = Target3D and Target3D.part and Target3D.part.Parent and Target3D.part or nil
-			Flick.s3D.lastFrame = -1
-			Flick.s3D.id = nil
-			Flick.s3D.active = false
-			Flick.s3D.start = 0
-			Flick.s3D.blendStart = nil
-			Rem.A3D[1], Rem.A3D[2] = 0, 0
-			A3DGroup.armStart()
+			Flick3DState.startShot("mode")
 		end
 		UIDirty = true
 		return
@@ -7622,6 +7619,43 @@ local function toggleA3DTracking()
 		A3DTrackHeld = false
 	end
 	UIDirty = true
+end
+
+function Flick3DState.startShot(source)
+	A3DAutoAcquireSuppressed = false
+	if not Target3D or not Target3D.part or not Target3D.part.Parent then
+		acquireBest3D()
+	end
+	Flick3DState.flick3DPending = true
+	Flick3DState.source = source
+	Flick3DState.flick3DStarted = clock()
+	Flick3DState.flick3DTarget = Target3D and Target3D.part and Target3D.part.Parent and Target3D.part or nil
+	Flick3DState.moveFrame = nil
+	Flick3DState.waitFrames = 0
+	Flick.s3D.lastFrame = -1
+	Flick.s3D.id = nil
+	Flick.s3D.active = false
+	Flick.s3D.start = 0
+	Flick.s3D.blendStart = nil
+	Rem.A3D[1], Rem.A3D[2] = 0, 0
+	Rem.A3DShot[1], Rem.A3DShot[2] = 0, 0
+	A3DGroup.armStart(true)
+end
+
+function Flick3DState.toggleShot()
+	if not Config.A3DMaster or not Config.A3DShotEnabled then return end
+	if Flick3DState.flick3DPending then
+		Flick3DState.finishFlick3D()
+	else
+		Flick3DState.startShot("key")
+	end
+	UIDirty = true
+end
+
+function Flick3DState.shotAllowed()
+	if not Config.A3DMaster then return false end
+	if Flick3DState.source == "key" then return Config.A3DShotEnabled == true end
+	return Config.A3DEnabled == true and Config.A3DMode == "Flick"
 end
 
 H2D.aimPointMap = { HitPoint = "Selected Point", PartCenter = "Center", ["Random Point"] = "Random Point" }
@@ -7667,15 +7701,15 @@ function H2D.unifiedSync()
 	end
 end
 
-function A3DGroup.armStart()
-	local mode = Config.A3DMode
+function A3DGroup.armStart(flick)
+	local mode = flick and "Flick" or Config.A3DMode
 	H2D.lim.s3D.gate = (A3DGroup.startStrict() and (mode == "Toggle" or mode == "Flick")) and clock() or nil
 end
 
 function A3DGroup.rejectStart()
-	if Config.A3DMode == "Flick" then
+	if Flick3DState.flick3DPending then
 		Flick3DState.finishFlick3D()
-	elseif Config.A3DMode ~= "Always" then
+	elseif Config.A3DMode ~= "Always" and Config.A3DMode ~= "Flick" then
 		Config.A3DEnabled = false
 		A3DTrackActive = false
 		A3DTrackHeld = false
@@ -7891,6 +7925,7 @@ function A3DGroup.tpGuard(camera, part, now, rawDt)
 			G.tpUntil = now + 0.25
 			Rem.A3D[1], Rem.A3D[2] = 0, 0
 			Rem.A3DFlick[1], Rem.A3DFlick[2] = 0, 0
+			Rem.A3DShot[1], Rem.A3DShot[2] = 0, 0
 			Flick.stop(Flick.s3D, now)
 			if Flick3DState.flick3DPending then Flick3DState.finishFlick3D() end
 			if Dyn.root then Dyn.clear() end
@@ -8411,12 +8446,12 @@ end
 -- a finish-radius test, only the first visible surface at that pixel qualifies.
 -- Keep this separate from the triggerbot's existing visibility check.
 function Flick3DState.anyPartReached(camera, part, x, y)
-	if not Config.A3DFlickAnyPart or not camera or not part or not part.Parent then return false end
+	if not camera or not part or not part.Parent then return false end
 	local vs = camera.ViewportSize
 	if not (x >= 0 and x < vs.X and y >= 0 and y < vs.Y) then return false end
 	local lim = H2D.lim
 	local list, unit = lim.silhouette(part, clock())
-	if #list == 0 then return false end
+	if #list == 0 then return Flick3DState.rayHitsPart(camera, part, x, y, true) end
 	local ok, ray = pcall(camera.ViewportPointToRay, camera, x, y)
 	if not ok or not ray then return false end
 
@@ -8455,26 +8490,74 @@ function Flick3DState.anyPartReached(camera, part, x, y)
 	return false
 end
 
+function Flick3DState.leadPixel(camera, part, x, y)
+	local lead = (Flick3DState.frameDt or 1 / 60) + math.max(0, Config.A3DShotLatency or 0) / 1000
+	local velocity = part.AssemblyLinearVelocity
+	local character = LocalPlayer.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if root then velocity -= root.AssemblyLinearVelocity end
+	if velocity.Magnitude < 0.05 then return x, y end
+	local a = camera:WorldToViewportPoint(part.Position)
+	local b = camera:WorldToViewportPoint(part.Position + velocity * lead)
+	if a.Z <= 0 or b.Z <= 0 then return x, y end
+	return x - (b.X - a.X), y - (b.Y - a.Y)
+end
+
 function Flick3DState.reached(camera, part, x, y, finishReached)
+	if Config.A3DShotConfirm then
+		if not Config.A3DFlickAnyPart and not finishReached then return false end
+		if not Flick3DState.anyPartReached(camera, part, x, y) then return false end
+		local lx, ly = Flick3DState.leadPixel(camera, part, x, y)
+		if math.abs(lx - x) + math.abs(ly - y) >= 0.5 and not Flick3DState.anyPartReached(camera, part, lx, ly) then
+			return false
+		end
+		return true
+	end
 	if Config.A3DFlickAnyPart then
-		-- No finish-radius fallback: the pixel must be inside the silhouette.
 		return Flick3DState.anyPartReached(camera, part, x, y)
 	end
 	return finishReached == true
 end
--- Check actual input at the beginning of a later tracking frame, never an
--- estimated position immediately after mousemoverel or a camera update.
+
+function Flick3DState.noteMove(camera, sx, sy)
+	if math.abs(sx) + math.abs(sy) < 1 then return end
+	Flick3DState.moveFrame = FrameId
+	Flick3DState.moveCursor = UserInputService:GetMouseLocation()
+	Flick3DState.moveLook = camera.CFrame.LookVector
+end
+
+function Flick3DState.cursorStale(camera)
+	if Config.A3DTrackingMethod == "Camera" or Flick3DState.moveFrame ~= FrameId - 1 then
+		Flick3DState.waitFrames = 0
+		return false
+	end
+	local stale
+	if UserInputService.MouseBehavior == Enum.MouseBehavior.Default then
+		local pos, prev = UserInputService:GetMouseLocation(), Flick3DState.moveCursor
+		stale = prev ~= nil and math.abs(pos.X - prev.X) + math.abs(pos.Y - prev.Y) < 0.5
+	else
+		local prev = Flick3DState.moveLook
+		stale = prev ~= nil and camera.CFrame.LookVector:Dot(prev) > 0.9999999
+	end
+	if stale and (Flick3DState.waitFrames or 0) < 3 then
+		Flick3DState.waitFrames = (Flick3DState.waitFrames or 0) + 1
+		Flick3DState.moveFrame = FrameId
+		return true
+	end
+	Flick3DState.waitFrames = 0
+	return false
+end
+
 function Flick3DState.commitFlick3D(camera, part, anchorX, anchorY, finishReached)
 	if not Flick3DState.flick3DPending or Flick3DState.flick3DTarget ~= part
 		or not part or not part.Parent or camera ~= workspace.CurrentCamera
-		or not Config.A3DMaster or not Config.A3DEnabled or Config.A3DMode ~= "Flick"
+		or not Flick3DState.shotAllowed()
 		or Perf.uiBlock or UserInputService:GetFocusedTextBox() then return false end
 	if Config.A3DRightClickStop and UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) then
 		return false
 	end
-	if Config.A3DFlickAnyPart then
-		-- The physical viewport pixel, not the calibrated aiming offset or a
-		-- predicted cursor position, decides whether the click is permitted.
+	if Flick3DState.cursorStale(camera) then return true end
+	if Config.A3DFlickAnyPart or Config.A3DShotConfirm then
 		if Config.A3DTrackingMethod == "Camera" then
 			local vs = camera.ViewportSize
 			anchorX, anchorY = vs.X * 0.5, vs.Y * 0.5
@@ -8484,13 +8567,9 @@ function Flick3DState.commitFlick3D(camera, part, anchorX, anchorY, finishReache
 		end
 	end
 	if not Flick3DState.reached(camera, part, anchorX, anchorY, finishReached) then return false end
-	-- Do not end a pending flick on an input API failure. The normal session
-	-- timeout and target invalidation remain in charge of cancellation.
 	if Flick3DState.solaraClick() then
 		Flick3DState.finishFlick3D()
 	end
-	-- A confirmed contact freezes further movement for this frame, even if
-	-- the input API could not send the click. Revalidate on the next frame.
 	return true
 end
 function Flick3DState.triggerStep(camera, part, cx, cy, now)
@@ -8537,6 +8616,7 @@ local function aim3DStep(dt)
 
 	local rawDt = dt or 0
 	if not dt or dt > 0.05 then dt = 0.05 end
+	Flick3DState.frameDt = math.clamp(rawDt > 0 and rawDt or 1 / 60, 1 / 240, 1 / 20)
 	A3DGroup.memSync()
 
 	if not Config.A3DMaster then
@@ -8579,11 +8659,10 @@ local function aim3DStep(dt)
 	local cx, cy = get3DViewportCursor()
 	local now = clock()
 	if Flick3DState.flick3DPending then
-		local expired = now - Flick3DState.flick3DStarted > 5
-		local modeChanged = Config.A3DMode ~= "Flick"
-		local disabled = not Config.A3DEnabled
+		local expired = now - Flick3DState.flick3DStarted > math.max(0.2, Config.A3DShotTimeout or 2)
+		local disabled = not Flick3DState.shotAllowed()
 		local targetGone = Flick3DState.flick3DTarget ~= nil and not Flick3DState.flick3DTarget.Parent
-		if expired or modeChanged or disabled or targetGone then
+		if expired or disabled or targetGone then
 			Flick3DState.finishFlick3D()
 		end
 	end
@@ -8923,16 +9002,18 @@ local function aim3DStep(dt)
 	end
 	if now - Target3D.acquired < Config.A3DReactionDelay then return true end
 
-	if Flick3DState.flick3DPending and Flick3DState.flick3DTarget == part and not rmbHeld then
+	local shotPending = Flick3DState.flick3DPending and Flick3DState.flick3DTarget == part
+	local flickProfile = shotPending and "A3DShot" or "A3DFlick"
+	if shotPending and not rmbHeld then
 		if Flick3DState.commitFlick3D(camera, part, trackAnchorX, trackAnchorY,
-			trackDistance <= math.max(1, Config.A3DFlickFinishRadius)) then
+			trackDistance <= math.max(1, Config.A3DShotFinishRadius)) then
 			return true
 		end
 	end
 
 	local flicking = false
 	local startStrict = not worldFallback and Config.A3DLimitNoTrack and Config.A3DStartOnTarget
-	local forceOneShotFlick = Flick3DState.flick3DPending and Flick3DState.flick3DTarget == part and not startStrict
+	local forceOneShotFlick = shotPending and not startStrict
 	if (Config.A3DFlickEnabled or forceOneShotFlick) and not startStrict then
 		local insideFOV = Config.A3DGlobalMode
 		if not insideFOV then
@@ -8945,8 +9026,9 @@ local function aim3DStep(dt)
 			end
 		end
 		if insideFOV then
-			flicking = Flick.update(Flick.s3D, "A3DFlick", part, trackDistance, now)
+			flicking = Flick.update(Flick.s3D, flickProfile, part, trackDistance, now)
 		end
+		if forceOneShotFlick then flicking = true end
 	end
 
 	if not worldFallback and (Config.A3DLimitNoTrack or Config.A3DAdjustFlick) then
@@ -8965,20 +9047,20 @@ local function aim3DStep(dt)
 
 	if Config.A3DTrackingMethod == "Camera" then
 
-		local blendW = flicking and 0 or Flick.trackWeight(Flick.s3D, "A3DFlick", now)
+		local blendW = flicking and 0 or Flick.trackWeight(Flick.s3D, flickProfile, now)
 		local deadzone = Config.A3DDeadzone
 		if flicking then
 			deadzone = forceOneShotFlick
-				and math.min(Config.A3DFlickDeadzone, math.max(1, Config.A3DFlickFinishRadius))
-				or Config.A3DFlickDeadzone
+				and math.min(Config[flickProfile .. "Deadzone"], math.max(1, Config[flickProfile .. "FinishRadius"]))
+				or Config[flickProfile .. "Deadzone"]
 		elseif blendW < 1 then
-			deadzone = Config.A3DFlickDeadzone + (Config.A3DDeadzone - Config.A3DFlickDeadzone) * blendW
+			deadzone = Config[flickProfile .. "Deadzone"] + (Config.A3DDeadzone - Config[flickProfile .. "Deadzone"]) * blendW
 		end
 		if flicking and trackDistance <= deadzone then Flick.stop(Flick.s3D, now) end
 		if trackDistance > deadzone and trackDistance >= 0.001 then
 			local alpha
 			if flicking then
-				alpha = Flick.alpha("A3DFlick", trackDistance, dt)
+				alpha = Flick.alpha(flickProfile, trackDistance, dt)
 			elseif Config.A3DSmoothMode == "Instant" then
 				alpha = 1
 			elseif Config.A3DSmoothMode == "Factor" then
@@ -8992,7 +9074,7 @@ local function aim3DStep(dt)
 				alpha = math.clamp(alpha * Config.A3DStrength, 0, 1)
 				if blendW < 1 then
 
-					alpha = Flick.alpha("A3DFlick", trackDistance, dt) * (1 - blendW) + alpha * blendW
+					alpha = Flick.alpha(flickProfile, trackDistance, dt) * (1 - blendW) + alpha * blendW
 				end
 			end
 
@@ -9019,7 +9101,7 @@ local function aim3DStep(dt)
 						or CFrame.lookAt(cameraPosition, lookPosition)
 					local relative = currentCFrame:ToObjectSpace(desiredCFrame)
 					local pitch, yaw, roll = relative:ToOrientation()
-					local alphaX, alphaY = Flick.axisAlpha(flicking and "A3DFlick" or "A3D", alpha)
+					local alphaX, alphaY = Flick.axisAlpha(flicking and flickProfile or "A3D", alpha)
 					local newCFrame = currentCFrame * CFrame.fromOrientation(pitch * alphaY, yaw * alphaX, roll * alpha)
 
 					if newCFrame.X == newCFrame.X and newCFrame.LookVector.X == newCFrame.LookVector.X then
@@ -9034,12 +9116,12 @@ local function aim3DStep(dt)
 
 		local sx, sy
 		if flicking then
-			sx, sy = computeStep(trackDX, trackDY, dt, "A3DFlick", false, forceOneShotFlick)
+			sx, sy = computeStep(trackDX, trackDY, dt, flickProfile, false, forceOneShotFlick)
 			if not sx then Flick.stop(Flick.s3D, now) end
 		else
-			local w = Flick.trackWeight(Flick.s3D, "A3DFlick", now)
+			local w = Flick.trackWeight(Flick.s3D, flickProfile, now)
 			if w < 1 then
-				sx, sy = Flick.blendStep(trackDX, trackDY, dt, "A3D", "A3DFlick", w)
+				sx, sy = Flick.blendStep(trackDX, trackDY, dt, "A3D", flickProfile, w)
 			else
 				sx, sy = computeStep(trackDX, trackDY, dt, "A3D")
 			end
@@ -9048,6 +9130,7 @@ local function aim3DStep(dt)
 			-- mousemoverel may return before the cursor event reaches Roblox.
 			-- Let the next tracking frame read the actual cursor before clicking.
 			moveCursor(sx, sy)
+			if shotPending then Flick3DState.noteMove(camera, sx, sy) end
 		end
 	end
 	return true
@@ -9620,12 +9703,22 @@ local function updateUIVisibility(item, page)
 end
 
 Theme.descRows = setmetatable({}, { __mode = "k" })
+Theme.rowKeys = setmetatable({}, { __mode = "k" })
 
 local function addDesc(page, opts)
-	if not (opts and opts.desc) then return end
+	local mark = page.descMark or 0
+	local keys = {}
+	for i = mark + 1, #page.keys do
+		local k = page.keys[i]
+		if Defaults[k] ~= nil and not table.find(keys, k) then table.insert(keys, k) end
+	end
+	page.descMark = #page.keys
+	local desc = opts and opts.desc
+	if not desc and #keys == 0 then return end
 	for _, child in ipairs(page.frame:GetChildren()) do
 		if child:IsA("GuiObject") and child.LayoutOrder == page.order then
-			child:SetAttribute("DescText", opts.desc)
+			if desc then child:SetAttribute("DescText", desc) end
+			if #keys > 0 then Theme.rowKeys[child] = keys end
 			Theme.descRows[child] = page
 			return
 		end
@@ -9695,8 +9788,40 @@ function Theme.descHost()
 	body.LayoutOrder = 3
 	body.ZIndex = 601
 	body.Parent = pop
+	local reset = Instance.new("TextButton")
+	reset.Name = "Reset"
+	reset.Size = UDim2.new(1, 0, 0, 20)
+	reset.BackgroundColor3 = Theme.Elem
+	reset.BorderSizePixel = 0
+	reset.AutoButtonColor = false
+	reset.Selectable = false
+	reset.Text = "Reset to Default"
+	Theme.label(reset, 14, Theme.Text)
+	reset.LayoutOrder = 4
+	reset.ZIndex = 601
+	reset.Visible = false
+	reset.Parent = pop
+	Instance.new("UICorner", reset).CornerRadius = Theme.Corner
+	local resetStroke = Theme.border(reset, Theme.Border)
+	reset.MouseEnter:Connect(function() resetStroke.Color = Theme.Hover end)
+	reset.MouseLeave:Connect(function() resetStroke.Color = Theme.Border end)
+	reset.MouseButton1Click:Connect(function()
+		local keys = Theme.descKeys
+		Theme.hideDesc()
+		if keys and Theme.resetToDefault then Theme.resetToDefault(keys) end
+	end)
 	Theme.descPop = pop
 	return pop
+end
+
+function Theme.overDesc()
+	local pop = Theme.descPop
+	if not (pop and pop.Visible) then return false end
+	local m = UserInputService:GetMouseLocation()
+	local inset = GuiService:GetGuiInset()
+	local x, y = m.X - inset.X, m.Y - inset.Y
+	local p, size = pop.AbsolutePosition, pop.AbsoluteSize
+	return x >= p.X and x <= p.X + size.X and y >= p.Y and y <= p.Y + size.Y
 end
 
 Theme.hover = { pos = Vector2.zero, moved = 0, done = false }
@@ -9706,7 +9831,7 @@ function Theme.hoverTick()
 	local now = clock()
 	if (m - h.pos).Magnitude > 2 then
 		h.pos, h.moved, h.done = m, now, false
-		if Theme.descHover then Theme.hideDesc() end
+		if Theme.descHover and not Theme.overDesc() then Theme.hideDesc() end
 		return
 	end
 	if h.done or now - h.moved < 3 then return end
@@ -9756,6 +9881,9 @@ function Theme.showDesc()
 	local pop = Theme.descHost()
 	pop.Head.Text = title or "Description"
 	pop.Body.Text = found:GetAttribute("DescText") or ""
+	pop.Body.Visible = pop.Body.Text ~= ""
+	Theme.descKeys = Theme.rowKeys[found]
+	pop.Reset.Visible = Theme.descKeys ~= nil
 	local vs = Camera and Camera.ViewportSize or Vector2.new(1920, 1080)
 	pop.Visible = true
 	local h = math.max(pop.AbsoluteSize.Y, 40)
@@ -10471,8 +10599,8 @@ local MouseBindNames = {
 	[Enum.UserInputType.MouseButton3] = "Middle Click",
 }
 
-Theme.keySide = { ToggleKey = "2D", HitboxKey = "2D", A3DTrackKey = "3D", A3DKey = "3D" }
-Theme.keyNames = { ToggleKey = "2D Aim Assist", HitboxKey = "2D Select Key", A3DTrackKey = "3D Aim Assist", A3DKey = "3D Select Key" }
+Theme.keySide = { ToggleKey = "2D", HitboxKey = "2D", A3DTrackKey = "3D", A3DKey = "3D", A3DShotKey = "3D" }
+Theme.keyNames = { ToggleKey = "2D Aim Assist", HitboxKey = "2D Select Key", A3DTrackKey = "3D Aim Assist", A3DKey = "3D Select Key", A3DShotKey = "3D Flick Shot" }
 function Theme.keyConflict(key, value)
 	local side = Theme.keySide[key]
 	if not side or value == nil or value == Enum.KeyCode.Unknown then return nil end
@@ -10870,22 +10998,6 @@ local function createButton(page, text, color, fn)
 	end
 	btn.Text = text
 	btn.MouseButton1Click:Connect(fn)
-end
-
-local function createResetTab(page)
-	createButton(page, "Reset This Tab", Theme.Off, function()
-		local resetA3DActivation = false
-		for _, k in ipairs(page.keys) do
-			Config[k] = Defaults[k]
-			if k == "A3DMaster" or k == "A3DEnabled" or k == "A3DKey"
-				or k == "A3DTrackKey" or k == "A3DMode" then
-				resetA3DActivation = true
-			end
-		end
-		if resetA3DActivation then releaseTarget3D() end
-		if page.onReset then page.onReset() end
-		refreshAll()
-	end)
 end
 
 function Theme.guide(item)
@@ -14092,6 +14204,7 @@ function Visuals2D.createColorButton(page, text, key)
 		swatch.BackgroundColor3 = Config[key]
 		if Defaults[alphaKey] ~= nil then swatch.BackgroundTransparency = 1 - (Config[alphaKey] or 100) / 100 end
 	end, page)
+	addDesc(page, nil)
 
 	local picker, hue, saturation, value = nil, 0, 1, 1
 	local alphaPercent = Defaults[alphaKey] ~= nil and (Config[alphaKey] or 100) or 100
@@ -14554,7 +14667,7 @@ Theme.smoothSub = {
 	expander = { Smoothing = true },
 }
 newSidebarGroups("Aim", {
-	{ key = "3D", title = "Aim Assist", open = true, seq = { "General", "Selection", "Targets", "FOV", "Smoothing", "Smoothing General", "Smoothing Flick", "Smoothing Adjustment", "Smoothing Prediction", "Trigger Bot" }, parent = Theme.smoothSub.parent,
+	{ key = "3D", title = "Aim Assist", open = true, seq = { "General", "Selection", "Targets", "FOV", "Smoothing", "Smoothing General", "Smoothing Flick", "Smoothing Adjustment", "Smoothing Prediction", "Flick Shot", "Trigger Bot" }, parent = Theme.smoothSub.parent,
 		label = Theme.smoothSub.label, expander = Theme.smoothSub.expander },
 })
 local MOVE = "Misc"
@@ -14601,7 +14714,6 @@ do
 			Visuals2D.createColorButton(p, "Behind-Wall Color", "VESPWallColor")
 		end)
 	end)
-	createResetTab(p)
 	Visuals2D.createPreview(Window)
 end
 
@@ -14642,7 +14754,6 @@ do
 			createToggle(p, "Gradient Fade", "VESPFillGradient", { desc = "Makes the fill fade from top to bottom for a softer look that covers less of the target." })
 		end)
 	end)
-	createResetTab(p)
 end
 
 do
@@ -14699,7 +14810,6 @@ do
 			Visuals2D.createColorButton(p, "Low Health Color", "VESPHealthLowColor")
 		end)
 	end)
-	createResetTab(p)
 end
 
 do
@@ -14736,7 +14846,6 @@ do
 		createToggle(p, "Filled", "VESPHeadDotFilled", { desc = "Filled: a solid dot that's easy to spot. Off: a thin ring that doesn't hide the head." })
 		createToggle(p, "Glow", "VESPHeadDotGlow")
 	end)
-	createResetTab(p)
 end
 
 do
@@ -14757,7 +14866,6 @@ do
 		createCycle(p, "End Point", "VESPTracerTarget", { "Root", "Head", "Feet" })
 		createSlider(p, "Line Thickness", "VESPTracerThickness", 1, 6, 0.5)
 	end)
-	createResetTab(p)
 end
 
 do
@@ -14771,7 +14879,6 @@ do
 		createToggle(p, "Show Distance", "VESPOOFArrowDistance", { desc = "Shows how far each off-screen target is, so you know which one to turn to first." })
 		createToggle(p, "Pulse", "VESPOOFArrowPulse")
 	end)
-	createResetTab(p)
 end
 
 do
@@ -14803,7 +14910,6 @@ do
 		end)
 		createToggle(p, "Center Dot", "VESPCrosshairCenterDot")
 	end)
-	createResetTab(p)
 end
 
 do
@@ -14817,7 +14923,6 @@ do
 		createToggle(p, "Show Distance", "VESPHudDistance")
 		createToggle(p, "Show Health", "VESPHudHealth")
 	end)
-	createResetTab(p)
 end
 
 do
@@ -14882,7 +14987,6 @@ do
 		Visuals2D.createColorButton(p, "Accent Color", "VRadarColor")
 		createSlider(p, "Background Opacity (%)", "VRadarOpacity", 0, 100, 1)
 	end)
-	createResetTab(p)
 end
 
 newSidebarGroups("Misc", {
@@ -14920,7 +15024,6 @@ do
 	Theme.conditional(p, function() return Config.WMaxZoom end, function()
 		createSlider(p, "Max Distance (studs)", "WMaxZoomDistance", 10, 2000, 10)
 	end)
-	createResetTab(p)
 end
 
 do
@@ -14946,7 +15049,6 @@ do
 	createSlider(p, "Mouse Sensitivity", "WFreecamSensitivity", 0.1, 3, 0.05)
 	createToggle(p, "Invert Y", "WFreecamInvertY")
 
-	createResetTab(p)
 end
 
 do
@@ -14962,7 +15064,6 @@ do
 			if mode == "Hold" then Config.WFreecamTeleportOnClick = false end
 		end,
 	})
-	createResetTab(p)
 end
 
 do
@@ -14993,7 +15094,6 @@ do
 
 	createSection(p, "Shadows")
 	createToggle(p, "Hide Shadows", "WNoShadows", { desc = "Removes shadows so dark corners are easier to see into, and can help performance." })
-	createResetTab(p)
 end
 
 do
@@ -15027,7 +15127,6 @@ do
 	Theme.conditional(p, function() return Config.WBlur end, function()
 		createSlider(p, "Blur Strength", "WBlurSize", 1, 56, 1)
 	end)
-	createResetTab(p)
 end
 
 do
@@ -15054,7 +15153,6 @@ do
 		Visuals2D.createColorButton(p, "Marker Color", "WWaypointColor")
 		createToggle(p, "Show Distance", "WWaypointDistance")
 	end)
-	createResetTab(p)
 end
 
 local function a3dLocked() return false end
@@ -15088,7 +15186,7 @@ do
 		lock = a3dLocked, mouse = true,
 		onMode = function(mode)
 			A3DTrackHeld = false
-			if mode ~= "Flick" then Flick3DState.finishFlick3D() end
+			if mode ~= "Flick" and Flick3DState.source == "mode" then Flick3DState.finishFlick3D() end
 			if mode == "Hold" or mode == "Flick" then
 
 				Config.A3DEnabled = false
@@ -15105,17 +15203,18 @@ do
 			else
 				A3DTrackActive = false
 				A3DTrackHeld = false
-				Flick3DState.finishFlick3D()
+				if Flick3DState.source ~= "key" then Flick3DState.finishFlick3D() end
 			end
 		end,
-		desc = "Turns 3D tracking on or off. Toggle: press to switch. Hold: tracks while held, for full control. Always: tracks whenever it's on. Flick: each press does one quick move to the target.",
+		desc = "Turns 3D tracking on or off. Toggle: press to switch. Hold: tracks while held, for full control. Always: tracks whenever it's on. Flick: each press does one quick move to the target and clicks, using the Flick Shot settings.",
 	})
-	Theme.conditional(p, function() return Config.A3DMode == "Flick" end, function()
-		createToggle(p, "Click ON First Body Part Reached", "A3DFlickAnyPart", {
-			lock = a3dLocked,
-			desc = "ON: verifies the current cursor (or camera center) against the locked target's visible silhouette before sending a click. Checks again on the next tracking frame after movement. OFF: uses the Flick Finish Radius.",
-		})
-	end)
+	Theme.keyToggle(p, "Flick Shot", "A3DShotEnabled", "A3DShotKey", nil, nil, {
+		lock = a3dLocked, mouse = true,
+		onChange = function(on)
+			if not on and Flick3DState.source == "key" then Flick3DState.finishFlick3D() end
+		end,
+		desc = "A second activation that works together with the mode above. Each press of its key does one quick move onto the target and clicks, using its own Flick Shot settings, while your normal tracking keeps its own settings.",
+	})
 	createCycle(p, "Aim Method", "A3DTrackingMethod", { "Mouse Move", "Camera" }, {
 		lock = Theme.only3D, lockText = "3D only", showLocked = true,
 		desc = "Mouse Move: moves your cursor, works like your own hand. Camera: turns the camera smoothly, ideal for first person.",
@@ -15219,7 +15318,6 @@ do
 		Visuals2D.createColorButton(p, "Marker Color", "A3DSelMarkerColor")
 	end)
 
-	createResetTab(p)
 end
 
 do
@@ -15314,7 +15412,6 @@ do
 		lock = Theme.only3D, lockText = "3D only", showLocked = true,
 		desc = "How much of the surroundings (the folders and models the part is inside) must match when looking for similar targets. Raise it if unrelated parts get picked; lower it if real targets are missed. 10 = every level.",
 	})
-	createResetTab(p)
 end
 
 do
@@ -15381,7 +15478,6 @@ do
 			lockText = NA,
 		})
 	end
-	createResetTab(p)
 end
 
 do
@@ -15412,7 +15508,6 @@ do
 	end
 	end)
 
-	createResetTab(p)
 end
 
 do
@@ -15437,11 +15532,10 @@ do
 		createSection(p, "Shake")
 		createSlider(p, "Amount (px)", "A3DJitter", 0, 20, 0.5, { desc = "Adds a tiny random variation to the movement so it feels more human (Mouse Move only)." })
 	end
-	createResetTab(p)
 	local p = newPage(A3D, "3D Smoothing Flick")
 	do
 	local function flickProfileAvailable()
-		return Config.A3DFlickEnabled or Config.A3DMode == "Flick"
+		return Config.A3DFlickEnabled
 	end
 	local function off() return not flickProfileAvailable() end
 	local function offExp() return not flickProfileAvailable() or Config.A3DFlickSmoothMode ~= "Exponential" end
@@ -15449,8 +15543,7 @@ do
 	local function offConst() return not flickProfileAvailable() or Config.A3DFlickSmoothMode ~= "Constant" end
 	createSection(p, "Initial Flick")
 	createToggle(p, "Enabled", "A3DFlickEnabled", {
-		lock = function() return Config.A3DMode == "Flick" end, lockText = "AUTO",
-		desc = "Makes the first move to a new target a quick snap, then switches to your normal smooth tracking. Always on in Flick activation mode.",
+		desc = "Makes the first move to a new target a quick snap, then switches to your normal smooth tracking. The Flick activation has its own settings in Flick Shot.",
 	})
 	Theme.conditional(p, flickProfileAvailable, function()
 	createSection(p, "Flick Finish")
@@ -15479,7 +15572,6 @@ do
 	createSlider(p, "Amount (px)", "A3DFlickJitter", 0, 20, 0.5, { lock = off, lockText = NA, desc = "Adds a tiny random variation to the snap so it feels more human (Mouse Move only)." })
 	end)
 	end
-	createResetTab(p)
 	local p = newPage(A3D, "3D Smoothing Adjustment")
 	createSection(p, "Flick Adjustment")
 	createToggle(p, "Enabled", "A3DAdjustFlick", {
@@ -15502,7 +15594,6 @@ do
 		createToggle(p, "Show Trigger Radius", "A3DLimitShow", { lock = a3dLocked, desc = "Draws the correction area around the target so you can see and fine-tune it." })
 	end)
 
-	createResetTab(p)
 	local p = newPage(A3D, "3D Smoothing Prediction")
 	createSection(p, "Prediction")
 	createToggle(p, "Enabled", "A3DPredictionEnabled", {
@@ -15554,7 +15645,55 @@ do
 			end)
 		end
 	end)
-	createResetTab(p)
+end
+
+do
+	local p = newPage(A3D, "3D Flick Shot")
+	local function used() return Config.A3DShotEnabled or Config.A3DMode == "Flick" end
+	local function off() return not used() end
+	local function offExp() return off() or Config.A3DShotSmoothMode ~= "Exponential" end
+	local function offFactor() return off() or Config.A3DShotSmoothMode ~= "Factor" end
+	local function offConst() return off() or Config.A3DShotSmoothMode ~= "Constant" end
+	createSection(p, "Click")
+	createToggle(p, "Click ON First Body Part Reached", "A3DFlickAnyPart", {
+		lock = off, lockText = NA,
+		desc = "ON: clicks as soon as the real cursor (or camera center) is over any visible part of the locked target. OFF: waits until the cursor is inside the Finish Radius of the aim point.",
+	})
+	createSlider(p, "Finish Radius (px)", "A3DShotFinishRadius", 1, 100, 1, {
+		lock = function() return off() or Config.A3DFlickAnyPart end, lockText = NA,
+		desc = "How close to the aim point the cursor has to be before the click, when First Body Part Reached is off.",
+	})
+	createToggle(p, "Hit Confirm", "A3DShotConfirm", {
+		lock = off, lockText = NA,
+		desc = "Only clicks when the real cursor pixel is on the target's visible body now and will still be on it when the click lands, counting the target's and your own movement. It also waits for the last cursor move to arrive before checking. Prevents clicks on empty space.",
+	})
+	createSlider(p, "Extra Look-Ahead (ms)", "A3DShotLatency", 0, 100, 1, {
+		lock = function() return off() or not Config.A3DShotConfirm end, lockText = NA,
+		desc = "Extra time added to the hit check on top of one frame. Raise it a little if clicks still land just behind fast targets.",
+	})
+	createSlider(p, "Give Up After (s)", "A3DShotTimeout", 0.2, 5, 0.1, {
+		lock = off, lockText = NA,
+		desc = "If no confirmed hit happens in this time, the flick is cancelled without clicking.",
+	})
+	createSection(p, "Flick Smoothing")
+	createCycle(p, "Flick Type", "A3DShotSmoothMode", { "Exponential", "Factor", "Constant", "Instant" }, {
+		lock = off, lockText = NA,
+		desc = "How the flick moves. Exponential: fast but natural (recommended). Factor: steady. Constant: same speed at every distance. Instant: jumps straight onto the target.",
+	})
+	createSlider(p, "Speed", "A3DShotSpeed", 1, 100, 1, { lock = offExp, lockText = NA, desc = "How fast the flick is. Low = a gentle glide; high = a near-instant snap." })
+	createSlider(p, "Factor", "A3DShotFactor", 0.01, 1, 0.01, { lock = offFactor, lockText = NA })
+	createSlider(p, "Rate (px/s)", "A3DShotPixelsPerSecond", 100, 10000, 100, { lock = offConst, lockText = NA })
+	createToggle(p, "Per-Axis Smoothing", "A3DShotSmoothnessEnabled", {
+		lock = off, lockText = NA,
+		desc = "Gives the flick its own horizontal and vertical smoothing.",
+	})
+	Theme.conditional(p, function() return Config.A3DShotSmoothnessEnabled end, function()
+		createSlider(p, "Horizontal (X)", "A3DShotSmoothnessX", 0, 1, 0.001, { lock = off, lockText = NA, desc = "Smooths the left / right part of the flick." })
+		createSlider(p, "Vertical (Y)", "A3DShotSmoothnessY", 0, 1, 0.001, { lock = off, lockText = NA, desc = "Smooths the up / down part of the flick." })
+	end)
+	createSlider(p, "Overall Strength", "A3DShotStrength", 0, 1, 0.01, { lock = off, lockText = NA, desc = "How strongly the flick pulls toward the target." })
+	createSection(p, "Flick Shake")
+	createSlider(p, "Amount (px)", "A3DShotJitter", 0, 20, 0.5, { lock = off, lockText = NA, desc = "Adds a tiny random variation to the flick (Mouse Move only)." })
 end
 
 do
@@ -15576,8 +15715,6 @@ do
 	createSlider(p, "Hitbox Mul", "A3DTriggerHitboxMul", 0.1, 3, 0.05, { lock = a3dLocked })
 	createSlider(p, "Delay (ms)", "A3DTriggerDelay", 0, 1000, 1, { lock = a3dLocked })
 	createSlider(p, "Release (ms)", "A3DTriggerRelease", 1, 1000, 1, { lock = a3dLocked, desc = "Minimum interval between clicks while on a valid target." })
-	p.onReset = Flick3DState.resetTrigger
-	createResetTab(p)
 end
 
 do
@@ -15589,7 +15726,6 @@ do
 	createToggle(p, "Respect Shift Lock", "RespectShiftLock", {
 		desc = "Keeps Shift Lock working normally while Movement Assist is on.",
 	})
-	createResetTab(p)
 end
 
 do
@@ -15602,7 +15738,6 @@ do
 	createToggle(p, "Keep Facing When Idle", "KeepFacingIdle", {
 		desc = "Keeps facing the last direction when you stop, instead of letting the game turn you.",
 	})
-	createResetTab(p)
 end
 
 do
@@ -15614,7 +15749,6 @@ do
 	createToggle(p, "Instant Align", "Rigidity", { desc = "Turns instantly with no smoothing, for the fastest possible direction changes." })
 	createToggle(p, "Limit Turn Speed", "LimitTurnRate")
 	createSlider(p, "Max Turn Speed", "MaxAngularVelocity", 1, 300, 1, { lock = noTurnLimit, lockText = NA })
-	createResetTab(p)
 end
 
 do
@@ -15639,7 +15773,6 @@ do
 		lock = noAirSpin, lockText = NA,
 		desc = "Only big direction changes above this angle are limited. 0 = always.",
 	})
-	createResetTab(p)
 end
 Categories[MOVE].active = "Character Movement"
 
@@ -15939,7 +16072,6 @@ do
 	createKeybind(p, "Menu Key", "MenuKey", { desc = "The key that opens and closes this menu. Default: Right Control." })
 	createSection(p, "Help")
 	createBanner(p, "Right-click the name of any option to see what it does.", function() return true end)
-	createResetTab(p)
 end
 
 do
@@ -15949,7 +16081,6 @@ do
 	createCycle(p, "CPU Profile", "CPUMode", { "Auto", "Low CPU", "Medium CPU", "High CPU" }, {
 		desc = "Auto (default): watches your FPS and lowers how often visuals refresh only when the game starts to struggle, then raises it again when there's room, so you always get the smoothest result without tuning anything. Low / Medium / High: fixed refresh rates for slower or faster PCs. Aiming, detection and movement always run at full speed.",
 	})
-	createResetTab(p)
 end
 
 do
@@ -16227,7 +16358,6 @@ do
 		report(("Loaded %d settings%s. 3D: %s / %s"):format(count, #skipped > 0 and ("; skipped " .. #skipped) or "", tostring(Config.A3DTrackKey.Name), Config.A3DMode), #skipped > 0)
 	end
 	function Theme.resetToDefault(keys)
-		releaseTarget3D(); H2D.clearAll(); Flick3DState.resetTrigger(); KeyHeld = false
 		local touched = {}
 		for _, key in ipairs(keys) do
 			local d = Defaults[key]
@@ -16236,6 +16366,16 @@ do
 				touched[key] = true
 			end
 		end
+		if touched.A3DMaster or touched.A3DEnabled or touched.A3DKey or touched.A3DTrackKey or touched.A3DMode
+			or touched.A3DTargetSource or touched.A3DShotEnabled or touched.A3DShotKey then
+			Flick3DState.finishFlick3D()
+			releaseTarget3D()
+		end
+		if touched.AimMaster or touched.Enabled or touched.AimMode or touched.ToggleKey or touched.HitboxKey then
+			H2D.clearAll()
+			KeyHeld = false
+		end
+		Flick3DState.resetTrigger()
 		if touched.A3DMaster or touched.A3DEnabled or touched.A3DMode then
 			if Config.A3DMaster then
 				A3DAutoAcquireSuppressed = false; start3DSeed()
@@ -17363,7 +17503,8 @@ bind(UserInputService.InputBegan, function(input, gameProcessed)
 	local inputType = input.UserInputType
 	if inputType == Enum.UserInputType.MouseButton2 and not ActiveKeybind then
 		Theme.showDesc()
-	elseif inputType == Enum.UserInputType.MouseButton1 or inputType == Enum.UserInputType.Keyboard then
+	elseif inputType == Enum.UserInputType.Keyboard
+		or (inputType == Enum.UserInputType.MouseButton1 and not Theme.overDesc()) then
 		Theme.hideDesc()
 	end
 
@@ -17436,6 +17577,10 @@ bind(UserInputService.InputBegan, function(input, gameProcessed)
 		elseif (Config.A3DTrackKey ~= Config.A3DKey or not cursorSource)
 			and not mouseBlocked and inputIs(input, Config.A3DTrackKey) then
 			toggleA3DTracking()
+		end
+		if Config.A3DShotEnabled and Config.A3DShotKey ~= Enum.KeyCode.Unknown and not mouseBlocked
+			and not pointerOverWindow() and inputIs(input, Config.A3DShotKey) then
+			Flick3DState.toggleShot()
 		end
 	end
 
