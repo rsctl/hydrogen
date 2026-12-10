@@ -9706,13 +9706,14 @@ Theme.descRows = setmetatable({}, { __mode = "k" })
 Theme.rowKeys = setmetatable({}, { __mode = "k" })
 
 local function addDesc(page, opts)
-	local mark = page.descMark or 0
+	local base = rawget(page, "base") or page
+	local mark = base.descMark or 0
 	local keys = {}
 	for i = mark + 1, #page.keys do
 		local k = page.keys[i]
 		if Defaults[k] ~= nil and not table.find(keys, k) then table.insert(keys, k) end
 	end
-	page.descMark = #page.keys
+	base.descMark = #page.keys
 	local desc = opts and opts.desc
 	if not desc and #keys == 0 then return end
 	for _, child in ipairs(page.frame:GetChildren()) do
@@ -9961,7 +9962,7 @@ local function createBanner(page, text, showWhen)
 	l.TextWrapped = true
 	l.TextXAlignment = Enum.TextXAlignment.Left
 	l.TextYAlignment = Enum.TextYAlignment.Center
-	Theme.label(l, 14)
+	Theme.label(l, 14, Color3.new(1, 1, 1))
 	local pad = Instance.new("UIPadding")
 	pad.PaddingLeft = UDim.new(0, 6)
 	pad.PaddingRight = UDim.new(0, 6)
@@ -15842,7 +15843,7 @@ newSidebarGroups(SET, {
 	{ key = "General", title = "General", open = true, seq = { "Interface", "Performance" } },
 	{ key = "Profiles", title = "Configs", open = true, seq = { "Manage", "Included Tabs" },
 		label = { Manage = "Manage", ["Included Tabs"] = "Included Tabs" } },
-	{ key = "Maintenance", title = "Maintenance", open = true, seq = { "Script" } },
+	{ key = "Maintenance", title = "Maintenance", open = true, seq = { "Script" }, label = { Script = "Reset / Unload" } },
 })
 
 function Theme.settingsHeader(page, title, subtitle)
@@ -15953,7 +15954,21 @@ function Theme.groupBox(page, column, title)
 	pad.PaddingLeft = UDim.new(0, 8); pad.PaddingRight = UDim.new(0, 8); pad.PaddingBottom = UDim.new(0, 8)
 	pad.Parent = inner
 	inner.ChildAdded:Connect(function(child) task.defer(Theme.rowHover, child) end)
-	return setmetatable({ frame = inner, order = 0, title = head, box = box }, { __index = page })
+	return setmetatable({ frame = inner, order = 0, title = head, box = box, base = rawget(page, "base") or page }, { __index = page })
+end
+
+function Theme.note(page, text, color)
+	local l = Instance.new("TextLabel")
+	l.Size = UDim2.new(1, 0, 0, 0)
+	l.AutomaticSize = Enum.AutomaticSize.Y
+	l.BackgroundTransparency = 1
+	l.TextWrapped = true
+	l.TextXAlignment = Enum.TextXAlignment.Left
+	l.Text = text
+	Theme.label(l, 14, color or Color3.new(1, 1, 1))
+	l.LayoutOrder = nextOrder(page)
+	l.Parent = page.frame
+	return l
 end
 
 function Theme.screenPoint()
@@ -16069,36 +16084,58 @@ end
 
 do
 	local p = newPage(SET, "General Interface")
-	Theme.settingsHeader(p, "Interface", "Customize menu controls and find help.")
-	createSection(p, "Menu")
-	createKeybind(p, "Menu Key", "MenuKey", { desc = "The key that opens and closes this menu. Default: Right Control." })
-	createSection(p, "Help")
-	createBanner(p, "Right-click the name of any option to see what it does.", function() return true end)
+	Theme.settingsHeader(p, "Interface", "How to open the menu and how to get help on any option.")
+	local root = p
+	local left, right = Theme.groupColumns(root)
+	local menu = Theme.groupBox(root, left, "Menu")
+	createKeybind(menu, "Menu Key", "MenuKey", { desc = "The key that opens and closes this menu. Default: Right Control." })
+	Theme.note(menu, "Press it any time to show or hide this window.", Theme.Sub)
+	local help = Theme.groupBox(root, right, "Quick Help")
+	for _, tip in ipairs({
+		"Right-click an option's name to see what it does and to reset it.",
+		"Right-click a tab or category to reset all of it.",
+		"Right-click the config list to create, load or edit configs.",
+	}) do
+		Theme.note(help, "• " .. tip)
+	end
 end
 
 do
 	local p = newPage(SET, "General Performance")
-	Theme.settingsHeader(p, "Performance", "Automatic or fixed visual refresh rates.")
-	createSection(p, "Resources")
-	createCycle(p, "CPU Profile", "CPUMode", { "Auto", "Low CPU", "Medium CPU", "High CPU" }, {
+	Theme.settingsHeader(p, "Performance", "Choose how often the visuals refresh. Aiming, detection and movement always run at full speed.")
+	local box = Theme.groupBox(p, p, "Resources")
+	createCycle(box, "CPU Profile", "CPUMode", { "Auto", "Low CPU", "Medium CPU", "High CPU" }, {
 		desc = "Auto (default): watches your FPS and lowers how often visuals refresh only when the game starts to struggle, then raises it again when there's room, so you always get the smoothest result without tuning anything. Low / Medium / High: fixed refresh rates for slower or faster PCs. Aiming, detection and movement always run at full speed.",
 	})
+	local info = Theme.note(box, "")
+	local explain = {
+		Auto = "Recommended. Adjusts by itself to keep your FPS smooth.",
+		["Low CPU"] = "Fewest visual refreshes. Best for slow PCs or busy games.",
+		["Medium CPU"] = "Balanced refresh rate for most PCs.",
+		["High CPU"] = "Most visual refreshes. Use on fast PCs for the smoothest ESP.",
+	}
+	register(function() info.Text = explain[Config.CPUMode] or "" end, p)
 end
 
 do
 	local p = newPage(SET, "Maintenance Script")
-	Theme.settingsHeader(p, "Script Maintenance", "Reset settings or remove Logic from the current session.")
-	createSection(p, "Restore Defaults")
-	createButton(p, "Reset All Settings", Theme.Off, function()
+	Theme.settingsHeader(p, "Script", "Restore the default settings or remove Logic from this game session.")
+	local root = p
+	local left, right = Theme.groupColumns(root)
+	local restore = Theme.groupBox(root, left, "Restore Defaults")
+	Theme.note(restore, "Puts every option back to its default. Your saved configs are kept.", Theme.Sub)
+	createButton(restore, "Reset All Settings", Theme.Off, function()
 		for k, v in pairs(Defaults) do Config[k] = v end
+		Flick3DState.finishFlick3D()
 		Flick3DState.resetTrigger()
 		PickJob = nil
 		H2D.clearAll()
 		releaseTarget3D()
 		refreshAll()
 	end)
-	createSection(p, "End Session")
-	createButton(p, "Unload Script", Theme.Off, selfDestruct)
+	local session = Theme.groupBox(root, right, "End Session")
+	Theme.note(session, "Closes Logic in this game. Run the script again to bring it back.", Theme.Sub)
+	createButton(session, "Unload Script", Theme.Off, selfDestruct)
 
 	bind(Screen:GetAttributeChangedSignal(Theme.killTag), function()
 		if Screen:GetAttribute(Theme.killTag) then selfDestruct() end
