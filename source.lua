@@ -12670,11 +12670,9 @@ function Visuals2D.radarText(parent, size, z, anchor)
 	local t = Instance.new("TextLabel")
 	t.BackgroundTransparency = 1
 	t.AnchorPoint = anchor or Vector2.new(0.5, 0.5)
-	t.Size = UDim2.fromOffset(60, size + 4)
-	t.Font = Enum.Font.GothamBold
-	t.TextSize = size
-	t.TextColor3 = Color3.fromRGB(220, 226, 236)
-	t.TextStrokeTransparency = 0.6
+	t.Size = UDim2.fromOffset(60, size + 6)
+	Theme.label(t, size + 2, Theme.Text)
+	t.TextStrokeTransparency = 0.4
 	t.ZIndex = z
 	t.Parent = parent
 	return t
@@ -12685,7 +12683,7 @@ function Visuals2D.radarBuild()
 	if R.frame and R.frame.Parent then return R end
 	local frame = Instance.new("Frame")
 	frame.Name = "Radar"
-	frame.BackgroundColor3 = Color3.fromRGB(14, 15, 20)
+	frame.BackgroundColor3 = Theme.Well
 	frame.BorderSizePixel = 0
 	frame.Active = true
 	frame.ClipsDescendants = true
@@ -12696,7 +12694,8 @@ function Visuals2D.radarBuild()
 	R.corner = Instance.new("UICorner")
 	R.corner.Parent = frame
 	R.stroke = Instance.new("UIStroke")
-	R.stroke.Thickness = 1.5
+	R.stroke.Thickness = 1
+	R.stroke.Color = Theme.Window
 	R.stroke.Parent = frame
 	Theme.uiRoots[frame] = true
 
@@ -12738,8 +12737,8 @@ function Visuals2D.radarBuild()
 		Instance.new("UICorner", ring).CornerRadius = UDim.new(0.5, 0)
 		local s = Instance.new("UIStroke")
 		s.Thickness = 1
-		s.Transparency = 0.82
-		s.Color = Color3.new(1, 1, 1)
+		s.Transparency = 0.55
+		s.Color = Theme.WellLine
 		s.Parent = ring
 		R.rings[i] = ring
 	end
@@ -12751,15 +12750,15 @@ function Visuals2D.radarBuild()
 	obsGroup.Visible = false
 	obsGroup.Parent = frame
 	R.obsGroup, R.obsPool, R.obsList, R.obsNext = obsGroup, {}, {}, 0
-	R.axisH = Visuals2D.makeOverlayLine(frame, "AxisH", Color3.new(1, 1, 1), 42)
-	R.axisV = Visuals2D.makeOverlayLine(frame, "AxisV", Color3.new(1, 1, 1), 42)
+	R.axisH = Visuals2D.makeOverlayLine(frame, "AxisH", Theme.SectionShade, 42)
+	R.axisV = Visuals2D.makeOverlayLine(frame, "AxisV", Theme.SectionShade, 42)
 	R.north = Visuals2D.radarText(frame, 12, 46)
 	R.north.Text = "N"
 
 	local selfDot = Instance.new("Frame")
 	selfDot.AnchorPoint = Vector2.new(0.5, 0.5)
 	selfDot.Size = UDim2.fromOffset(9, 9)
-	selfDot.BackgroundColor3 = Color3.new(1, 1, 1)
+	selfDot.BackgroundColor3 = Theme.Text
 	selfDot.BorderSizePixel = 0
 	selfDot.ZIndex = 45
 	selfDot.Parent = frame
@@ -12771,10 +12770,19 @@ function Visuals2D.radarBuild()
 	R.selfDot = selfDot
 
 	local bar = Instance.new("Frame")
-	bar.BackgroundColor3 = Color3.fromRGB(10, 11, 15)
+	bar.BackgroundColor3 = Theme.Title
 	bar.BorderSizePixel = 0
 	bar.ZIndex = 45
 	bar.Parent = frame
+	local barLine = Instance.new("Frame")
+	barLine.Name = "BarLine"
+	barLine.AnchorPoint = Vector2.new(0, 1)
+	barLine.Position = UDim2.new(0, 0, 1, 0)
+	barLine.Size = UDim2.new(1, 0, 0, 1)
+	barLine.BackgroundColor3 = Theme.FrameLine
+	barLine.BorderSizePixel = 0
+	barLine.ZIndex = 45
+	barLine.Parent = bar
 	R.compass = bar
 	R.compassLabels = {}
 	for i = 1, 8 do
@@ -13266,10 +13274,9 @@ function Visuals2D.radarStep(camera)
 	frame.Position = UDim2.fromOffset(x, y)
 	frame.Size = UDim2.fromOffset(w, h)
 	frame.BackgroundTransparency = 1 - math.clamp(Config.VRadarOpacity, 0, 100) / 100
-	R.corner.CornerRadius = is3D and UDim.new(0, 10) or UDim.new(0.5, 0)
+	R.corner.CornerRadius = is3D and Theme.Corner or UDim.new(0.5, 0)
 	local accent = Config.VRadarColor
-	R.stroke.Color = accent
-	R.stroke.Transparency = 1 - 0.6 * (Config.VRadarColorAlpha or 100) / 100
+	R.stroke.Transparency = 1 - (Config.VRadarColorAlpha or 100) / 100
 	R.selfStroke.Color = accent
 	frame.Visible = true
 
@@ -13362,7 +13369,7 @@ function Visuals2D.radarStep(camera)
 				local label = R.compassLabels[i]
 				label.Visible = math.abs(offset) <= 100
 				label.Position = UDim2.fromOffset(w * 0.5 + offset / 100 * (w * 0.5 - 22), 11)
-				label.TextColor3 = i == 1 and accent or Color3.fromRGB(150, 156, 170)
+				label.TextColor3 = i == 1 and accent or Theme.Sub
 			end
 			R.heading.Text = string.format("%d", math.floor(heading + 0.5))
 			R.heading.Position = UDim2.fromOffset(w - 6, 11)
@@ -13371,7 +13378,7 @@ function Visuals2D.radarStep(camera)
 
 		local scalePixels = math.floor(size * 0.22)
 		local studs = scalePixels * viewRange / (size * 0.5)
-		R.scaleLine.Visible = Visuals2D.setOverlayLine(R.scaleLine, 10, h - 8, 10 + scalePixels, h - 8, 2, Color3.new(1, 1, 1), 0.55)
+		R.scaleLine.Visible = Visuals2D.setOverlayLine(R.scaleLine, 10, h - 8, 10 + scalePixels, h - 8, 2, Theme.Sub, 0.55)
 		R.scaleText.Text = Visuals2D.distText(studs)
 		R.scaleText.Position = UDim2.fromOffset(10, h - 11)
 		R.zoomText.Text = string.format("%.1fx", Config.VRadarZoom)
@@ -13380,8 +13387,8 @@ function Visuals2D.radarStep(camera)
 	else
 		if next(R.map) then Visuals2D.radarClearMap(R) end
 		R.cone[1].Transparency, R.cone[2].Transparency = 1, 1
-		Visuals2D.setOverlayLine(R.axisH, ctx.cx - ctx.radius, ctx.cy, ctx.cx + ctx.radius, ctx.cy, 1, Color3.new(1, 1, 1), 0.12)
-		Visuals2D.setOverlayLine(R.axisV, ctx.cx, ctx.cy - ctx.radius, ctx.cx, ctx.cy + ctx.radius, 1, Color3.new(1, 1, 1), 0.12)
+		Visuals2D.setOverlayLine(R.axisH, ctx.cx - ctx.radius, ctx.cy, ctx.cx + ctx.radius, ctx.cy, 1, Theme.SectionShade, 0.12)
+		Visuals2D.setOverlayLine(R.axisV, ctx.cx, ctx.cy - ctx.radius, ctx.cx, ctx.cy + ctx.radius, 1, Theme.SectionShade, 0.12)
 		local north = Vector3.new(0, 0, -1)
 		local u, v = north:Dot(right), north:Dot(fwd)
 		R.north.Position = UDim2.fromOffset(ctx.cx + u * (ctx.radius - 12), ctx.cy - v * (ctx.radius - 12))
@@ -13484,78 +13491,90 @@ end
 
 function Visuals2D.createPreview(parent)
 	if Visuals2D.preview then return end
-	local W, HEAD, VH = 250, 34, 300
+	local W, HEAD, VH = 250, 29, 300
 	local P = { spin = true, angle = 0.5, fov = 40, dist = 12.5, center = Vector3.new(0, -0.5, 0) }
 	Visuals2D.preview = P
 
 	local panel = Instance.new("Frame")
 	panel.Name = "ESPPreview"
 	panel.Position = UDim2.new(1, 4, 0, 0)
-	panel.Size = UDim2.fromOffset(W, HEAD + VH)
-	panel.BackgroundColor3 = Color3.fromRGB(12, 12, 15)
+	panel.Size = UDim2.fromOffset(W + 12, HEAD + VH + 6)
+	panel.BackgroundColor3 = Theme.Window
 	panel.BorderSizePixel = 0
 	panel.Active = true
 	panel.ZIndex = 0
 	panel.Visible = false
 	panel.Parent = parent
-	Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 12)
-	local panelStroke = Instance.new("UIStroke")
-	panelStroke.Color = Color3.fromRGB(40, 40, 48)
-	panelStroke.Thickness = 1
-	panelStroke.Parent = panel
+	Instance.new("UICorner", panel).CornerRadius = Theme.Corner
 	P.panel = panel
-
-	local function headerLabel(text, x, color)
-		local l = Instance.new("TextLabel")
-		l.BackgroundTransparency = 1
-		l.Position = UDim2.fromOffset(x, 0)
-		l.Size = UDim2.fromOffset(60, HEAD)
-		l.Text = text
-		l.TextColor3 = color
-		l.Font = Enum.Font.GothamBold
-		l.TextSize = 12
-		l.TextXAlignment = Enum.TextXAlignment.Left
-		l.ZIndex = 1
-		l.Parent = panel
-		return l
+	for _, spec in ipairs({
+		{ "AccentBorder", 1, Theme.Title },
+		{ "Body", 2, Theme.Body },
+	}) do
+		local f = Instance.new("Frame")
+		f.Name = spec[1]
+		f.Position = UDim2.fromOffset(spec[2], spec[2])
+		f.Size = UDim2.new(1, -spec[2] * 2, 1, -spec[2] * 2)
+		f.BackgroundColor3 = spec[3]
+		f.BorderSizePixel = 0
+		f.ZIndex = 0
+		f.Parent = panel
 	end
-	headerLabel("ESP", 16, Color3.new(1, 1, 1))
-	headerLabel("Preview", 50, Color3.fromRGB(150, 150, 162))
+	local frameBox = Instance.new("Frame")
+	frameBox.Name = "FrameBox"
+	frameBox.Position = UDim2.fromOffset(3, 26)
+	frameBox.Size = UDim2.new(1, -6, 1, -29)
+	frameBox.BackgroundTransparency = 1
+	frameBox.BorderSizePixel = 0
+	frameBox.ZIndex = 0
+	frameBox.Parent = panel
+	Theme.border(frameBox, Theme.FrameLine)
+	local well = Instance.new("Frame")
+	well.Name = "Well"
+	well.Position = UDim2.fromOffset(6, HEAD)
+	well.Size = UDim2.fromOffset(W, VH)
+	well.BackgroundColor3 = Theme.Well
+	well.BorderSizePixel = 0
+	well.ZIndex = 0
+	well.Parent = panel
+	Theme.border(well, Theme.WellLine)
+
+	local title = Instance.new("TextLabel")
+	title.Name = "Title"
+	title.BackgroundTransparency = 1
+	title.Position = UDim2.fromOffset(10, 2)
+	title.Size = UDim2.fromOffset(150, 24)
+	title.Text = "ESP Preview"
+	title.TextXAlignment = Enum.TextXAlignment.Left
+	Theme.label(title, 17, Theme.TitleText)
+	title.ZIndex = 1
+	title.Parent = panel
 
 	local pill = Instance.new("TextButton")
-	pill.Position = UDim2.fromOffset(108, 8)
-	pill.Size = UDim2.fromOffset(34, 18)
-	pill.BackgroundColor3 = Color3.fromRGB(26, 26, 33)
+	pill.AnchorPoint = Vector2.new(1, 0.5)
+	pill.Position = UDim2.new(1, -10, 0, 14)
+	pill.Size = UDim2.fromOffset(34, 16)
+	pill.BackgroundColor3 = Theme.Elem
 	pill.BorderSizePixel = 0
 	pill.AutoButtonColor = false
 	pill.Selectable = false
 	pill.Text = "3D"
-	pill.Font = Enum.Font.GothamBold
-	pill.TextSize = 11
-	pill.TextColor3 = Color3.new(1, 1, 1)
+	Theme.label(pill, 14, Theme.Text)
 	pill.ZIndex = 1
 	pill.Parent = panel
-	Instance.new("UICorner", pill).CornerRadius = UDim.new(1, 0)
-	local pillStroke = Instance.new("UIStroke")
-	pillStroke.Color = Color3.fromRGB(52, 52, 62)
-	pillStroke.Thickness = 1
-	pillStroke.Parent = pill
+	Instance.new("UICorner", pill).CornerRadius = Theme.Corner
+	local pillStroke = Theme.border(pill, Theme.Border)
+	pill.MouseEnter:Connect(function() pillStroke.Color = Theme.Hover end)
+	pill.MouseLeave:Connect(function() pillStroke.Color = Theme.Border end)
 	pill.MouseButton1Click:Connect(function()
 		P.spin = not P.spin
-		pill.TextColor3 = P.spin and Color3.new(1, 1, 1) or Color3.fromRGB(130, 130, 142)
+		pill.TextColor3 = P.spin and Theme.Text or Theme.Sub
+		pill.BackgroundColor3 = P.spin and Theme.Elem or Theme.Well
 	end)
-
-	local separator = Instance.new("Frame")
-	separator.Position = UDim2.fromOffset(0, HEAD - 1)
-	separator.Size = UDim2.fromOffset(W, 1)
-	separator.BackgroundColor3 = Color3.fromRGB(28, 28, 35)
-	separator.BorderSizePixel = 0
-	separator.ZIndex = 1
-	separator.Parent = panel
 
 	local vp = Instance.new("ViewportFrame")
 	vp.Name = "PreviewViewport"
-	vp.Position = UDim2.fromOffset(0, HEAD)
+	vp.Position = UDim2.fromOffset(6, HEAD)
 	vp.Size = UDim2.fromOffset(W, VH)
 	vp.BackgroundTransparency = 1
 	vp.BorderSizePixel = 0
@@ -14185,7 +14204,7 @@ function Visuals2D.createColorButton(page, text, key)
 		picker = Instance.new("Frame")
 		picker.Name = "ColorPicker_" .. key
 		picker.Size = UDim2.fromOffset(240, 356)
-		picker.BackgroundColor3 = Color3.fromRGB(13, 13, 17)
+		picker.BackgroundColor3 = Theme.Body
 		picker.BorderSizePixel = 0
 		picker.ZIndex = 100
 		picker.Parent = Screen
@@ -14194,15 +14213,25 @@ function Visuals2D.createColorButton(page, text, key)
 		Visuals2D.activePicker = picker
 		Visuals2D.pickerX, Visuals2D.pickerY = nil, nil
 		Visuals2D.placePicker()
-		Instance.new("UICorner", picker).CornerRadius = UDim.new(0, 10)
-		Theme.border(picker, Color3.fromRGB(35, 35, 42))
+		Instance.new("UICorner", picker).CornerRadius = Theme.Corner
+		Theme.border(picker, Theme.Window)
+		for i, color in ipairs({ Theme.Section, Theme.SectionShade }) do
+			local line = Instance.new("Frame")
+			line.Name = i == 1 and "Top" or "TopShade"
+			line.Position = UDim2.fromOffset(0, i - 1)
+			line.Size = UDim2.new(1, 0, 0, 1)
+			line.BackgroundColor3 = color
+			line.BorderSizePixel = 0
+			line.ZIndex = 101
+			line.Parent = picker
+		end
 		local pickerTitle = Instance.new("TextLabel")
 		pickerTitle.Position = UDim2.fromOffset(10, 1)
 		pickerTitle.Size = UDim2.fromOffset(190, 16)
 		pickerTitle.BackgroundTransparency = 1
 		pickerTitle.Text = text
 		pickerTitle.TextXAlignment = Enum.TextXAlignment.Left
-		Theme.label(pickerTitle, 11, Color3.fromRGB(155,155,165))
+		Theme.label(pickerTitle, 14, Theme.TitleText)
 		pickerTitle.ZIndex = 102
 		pickerTitle.Parent = picker
 		local closeButton = Instance.new("TextButton")
@@ -14211,8 +14240,7 @@ function Visuals2D.createColorButton(page, text, key)
 		closeButton.BackgroundTransparency = 1
 		closeButton.BorderSizePixel = 0
 		closeButton.Text = "×"
-		closeButton.TextSize = 16
-		closeButton.TextColor3 = Color3.fromRGB(190,190,200)
+		Theme.label(closeButton, 17, Theme.Sub)
 		closeButton.ZIndex = 110
 		closeButton.Parent = picker
 		closeButton.MouseButton1Click:Connect(closePicker)
@@ -14226,7 +14254,7 @@ function Visuals2D.createColorButton(page, text, key)
 		sv.ClipsDescendants = true
 		sv.ZIndex = 101
 		sv.Parent = picker
-		Instance.new("UICorner", sv).CornerRadius = UDim.new(0, 9)
+		Instance.new("UICorner", sv).CornerRadius = Theme.Corner
 		local white = Instance.new("Frame")
 		white.Size = UDim2.fromScale(1, 1)
 		white.BackgroundColor3 = Color3.new(1, 1, 1)
@@ -14268,7 +14296,7 @@ function Visuals2D.createColorButton(page, text, key)
 		hueBar.AutoButtonColor = false
 		hueBar.ZIndex = 101
 		hueBar.Parent = picker
-		Instance.new("UICorner", hueBar).CornerRadius = UDim.new(0, 8)
+		Instance.new("UICorner", hueBar).CornerRadius = Theme.Corner
 		local hueGradient = Instance.new("UIGradient")
 		hueGradient.Color = ColorSequence.new({
 			ColorSequenceKeypoint.new(0, Color3.fromRGB(255,0,0)),
@@ -14289,8 +14317,8 @@ function Visuals2D.createColorButton(page, text, key)
 		hueThumb.BorderSizePixel = 0
 		hueThumb.ZIndex = 104
 		hueThumb.Parent = hueBar
-		Instance.new("UICorner", hueThumb).CornerRadius = UDim.new(0, 4)
-		Theme.border(hueThumb, Color3.fromRGB(15, 15, 18), 1)
+		Instance.new("UICorner", hueThumb).CornerRadius = Theme.Corner
+		Theme.border(hueThumb, Theme.Well, 1)
 
 		local alphaBar = Instance.new("TextButton")
 		alphaBar.Name = "AlphaBar"
@@ -14302,7 +14330,7 @@ function Visuals2D.createColorButton(page, text, key)
 		alphaBar.ClipsDescendants = false
 		alphaBar.ZIndex = 101
 		alphaBar.Parent = picker
-		Instance.new("UICorner", alphaBar).CornerRadius = UDim.new(0, 7)
+		Instance.new("UICorner", alphaBar).CornerRadius = Theme.Corner
 		for rowIndex = 0, 1 do
 			for columnIndex = 0, 21 do
 				local tile = Instance.new("Frame")
@@ -14334,30 +14362,30 @@ function Visuals2D.createColorButton(page, text, key)
 		alphaThumb.BorderSizePixel = 0
 		alphaThumb.ZIndex = 105
 		alphaThumb.Parent = alphaBar
-		Instance.new("UICorner", alphaThumb).CornerRadius = UDim.new(0, 5)
-		Theme.border(alphaThumb, Color3.fromRGB(20,20,24), 1)
+		Instance.new("UICorner", alphaThumb).CornerRadius = Theme.Corner
+		Theme.border(alphaThumb, Theme.Well, 1)
 
 		formatButton = Instance.new("TextButton")
 		formatButton.Name = "FormatButton"
 		formatButton.Position = UDim2.fromOffset(10, 310)
 		formatButton.Size = UDim2.fromOffset(48, 34)
-		formatButton.BackgroundColor3 = Color3.fromRGB(22,22,27)
+		formatButton.BackgroundColor3 = Theme.Elem
 		formatButton.BorderSizePixel = 0
 		formatButton.Text = formatMode
-		formatButton.TextSize = 11
-		formatButton.Font = Enum.Font.Code
-		formatButton.TextColor3 = Color3.fromRGB(225,225,230)
+		formatButton.TextSize = 14
+		formatButton.Font = Theme.Font
+		formatButton.TextColor3 = Theme.Text
 		formatButton.ZIndex = 102
 		formatButton.Parent = picker
-		Theme.border(formatButton, Color3.fromRGB(45,45,52))
+		Theme.border(formatButton, Theme.Border)
 		formatArrow = Instance.new("TextLabel")
 		formatArrow.AnchorPoint = Vector2.new(1, 0.5)
 		formatArrow.Position = UDim2.new(1, -3, 0.5, 0)
 		formatArrow.Size = UDim2.fromOffset(9, 16)
 		formatArrow.BackgroundTransparency = 1
 		formatArrow.Text = "⌄"
-		formatArrow.TextSize = 11
-		formatArrow.TextColor3 = Color3.fromRGB(190,190,195)
+		formatArrow.TextSize = 13
+		formatArrow.TextColor3 = Theme.Sub
 		formatArrow.ZIndex = 103
 		formatArrow.Parent = formatButton
 
@@ -14365,32 +14393,32 @@ function Visuals2D.createColorButton(page, text, key)
 		valueBox.Name = "FormatValue"
 		valueBox.Position = UDim2.fromOffset(64, 310)
 		valueBox.Size = UDim2.fromOffset(112, 34)
-		valueBox.BackgroundColor3 = Color3.fromRGB(22,22,27)
+		valueBox.BackgroundColor3 = Theme.Elem
 		valueBox.BorderSizePixel = 0
 		valueBox.ClearTextOnFocus = false
 		valueBox.Text = getFormattedValue(current, alphaPercent)
-		valueBox.TextSize = 11
-		valueBox.Font = Enum.Font.Code
-		valueBox.TextColor3 = Color3.fromRGB(235,235,240)
+		valueBox.TextSize = 14
+		valueBox.Font = Theme.Font
+		valueBox.TextColor3 = Theme.Text
 		valueBox.TextXAlignment = Enum.TextXAlignment.Center
 		valueBox.ZIndex = 102
 		valueBox.Parent = picker
-		Theme.border(valueBox, Color3.fromRGB(45,45,52))
+		Theme.border(valueBox, Theme.Border)
 		local alphaBox = Instance.new("TextBox")
 		alphaBox.Name = "AlphaValue"
 		alphaBox.Position = UDim2.fromOffset(182, 310)
 		alphaBox.Size = UDim2.fromOffset(48, 34)
-		alphaBox.BackgroundColor3 = Color3.fromRGB(22,22,27)
+		alphaBox.BackgroundColor3 = Theme.Elem
 		alphaBox.BorderSizePixel = 0
 		alphaBox.ClearTextOnFocus = false
 		alphaBox.Text = tostring(math.floor(alphaPercent + 0.5)) .. "%"
-		alphaBox.TextSize = 11
-		alphaBox.Font = Enum.Font.Code
-		alphaBox.TextColor3 = Color3.fromRGB(235,235,240)
+		alphaBox.TextSize = 14
+		alphaBox.Font = Theme.Font
+		alphaBox.TextColor3 = Theme.Text
 		alphaBox.TextXAlignment = Enum.TextXAlignment.Center
 		alphaBox.ZIndex = 102
 		alphaBox.Parent = picker
-		Theme.border(alphaBox, Color3.fromRGB(45,45,52))
+		Theme.border(alphaBox, Theme.Border)
 
 		local function pointer(input)
 			if input.UserInputType == Enum.UserInputType.Touch then
@@ -15703,6 +15731,93 @@ function Theme.settingsHeader(page, title, subtitle)
 	desc.LayoutOrder = 2; desc.Parent = holder
 end
 
+function Theme.groupColumns(page)
+	local row = Instance.new("Frame")
+	row.Name = "GroupColumns"
+	row.Size = UDim2.new(1, 0, 0, 0)
+	row.AutomaticSize = Enum.AutomaticSize.Y
+	row.BackgroundTransparency = 1
+	row.BorderSizePixel = 0
+	row.LayoutOrder = nextOrder(page)
+	row.Parent = page.frame
+	local cols = {}
+	for i = 1, 2 do
+		local col = Instance.new("Frame")
+		col.Name = i == 1 and "Left" or "Right"
+		col.Position = UDim2.new((i - 1) * 0.5, i == 1 and 0 or 4, 0, 0)
+		col.Size = UDim2.new(0.5, -4, 0, 0)
+		col.AutomaticSize = Enum.AutomaticSize.Y
+		col.BackgroundTransparency = 1
+		col.BorderSizePixel = 0
+		col.Parent = row
+		local layout = Instance.new("UIListLayout")
+		layout.SortOrder = Enum.SortOrder.LayoutOrder
+		layout.Padding = UDim.new(0, 8)
+		layout.Parent = col
+		cols[i] = { frame = col, order = 0 }
+	end
+	return cols[1], cols[2]
+end
+
+function Theme.groupBox(page, column, title)
+	local box = Instance.new("Frame")
+	box.Name = "Group"
+	box.Size = UDim2.new(1, 0, 0, 0)
+	box.AutomaticSize = Enum.AutomaticSize.Y
+	box.BackgroundColor3 = Theme.Panel
+	box.BorderSizePixel = 0
+	box:SetAttribute("Section", true)
+	column.order += 1
+	box.LayoutOrder = column.order
+	box.Parent = column.frame
+	Instance.new("UICorner", box).CornerRadius = Theme.Corner
+	Theme.border(box, Theme.Border)
+	for i, color in ipairs({ Theme.Section, Theme.SectionShade }) do
+		local line = Instance.new("Frame")
+		line.Name = i == 1 and "Top" or "TopShade"
+		line.Position = UDim2.fromOffset(0, i - 1)
+		line.Size = UDim2.new(1, 0, 0, 1)
+		line.BackgroundColor3 = color
+		line.BorderSizePixel = 0
+		line.ZIndex = 2
+		line.Parent = box
+	end
+	local head = Instance.new("TextLabel")
+	head.Name = "Title"
+	head.Position = UDim2.fromOffset(8, 3)
+	head.Size = UDim2.new(1, -16, 0, 18)
+	head.BackgroundTransparency = 1
+	head.Text = title
+	head.TextXAlignment = Enum.TextXAlignment.Left
+	head.TextTruncate = Enum.TextTruncate.AtEnd
+	Theme.label(head, 15, Theme.Text)
+	head.Parent = box
+	local split = Instance.new("Frame")
+	split.Name = "TitleLine"
+	split.Position = UDim2.fromOffset(8, 22)
+	split.Size = UDim2.new(1, -16, 0, 1)
+	split.BackgroundColor3 = Theme.FrameLine
+	split.BorderSizePixel = 0
+	split.Parent = box
+	local inner = Instance.new("Frame")
+	inner.Name = "Inner"
+	inner.Position = UDim2.fromOffset(0, 27)
+	inner.Size = UDim2.new(1, 0, 0, 0)
+	inner.AutomaticSize = Enum.AutomaticSize.Y
+	inner.BackgroundTransparency = 1
+	inner.BorderSizePixel = 0
+	inner.Parent = box
+	local layout = Instance.new("UIListLayout")
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Padding = UDim.new(0, 5)
+	layout.Parent = inner
+	local pad = Instance.new("UIPadding")
+	pad.PaddingLeft = UDim.new(0, 8); pad.PaddingRight = UDim.new(0, 8); pad.PaddingBottom = UDim.new(0, 8)
+	pad.Parent = inner
+	inner.ChildAdded:Connect(function(child) task.defer(Theme.rowHover, child) end)
+	return setmetatable({ frame = inner, order = 0, title = head, box = box }, { __index = page })
+end
+
 do
 	local p = newPage(SET, "General Interface")
 	Theme.settingsHeader(p, "Interface", "Customize menu controls and find help.")
@@ -15954,10 +16069,14 @@ do
 	end
 	Theme.settingsHeader(p, "Profile Manager", "Save your current settings or load a saved profile.")
 	statusCard()
-	createSection(p, "Saved Profiles")
+	local root = p
+	local left, right = Theme.groupColumns(root)
+	p = Theme.groupBox(root, left, "Saved Profiles")
 	profileSelector()
-	local refreshButton = action("Refresh Profiles", Theme.Elem, refreshFiles)
-	local loadButton = action("Load Profile", Theme.Accent, function()
+	local primaryRow = Instance.new("Frame")
+	primaryRow.Size = UDim2.new(1, 0, 0, 24); primaryRow.BackgroundTransparency = 1
+	primaryRow.LayoutOrder = nextOrder(p); primaryRow.Parent = p.frame
+	local loadButton = action("Load", Theme.Accent, function()
 		local raw = readSelected(); if not raw then return end
 		local profile = parse(raw); if not profile then return end
 		local pending, skipped = {}, {}
@@ -15995,18 +16114,21 @@ do
 		if #skipped > 0 then warn("[Logic Configs] Rejected: " .. table.concat(skipped, ", ")) end
 		report(("Loaded %d settings%s. 3D: %s / %s"):format(count, #skipped > 0 and ("; skipped " .. #skipped) or "", tostring(Config.A3DTrackKey.Name), Config.A3DMode), #skipped > 0)
 	end)
-	local updateButton = action("Update Profile", Theme.Elem, function()
+	local updateButton = action("Update", Theme.Elem, function()
 		if not state.selected or not ensure() then report("Select a config first.", true); return end
 		local raw = profileJson(); local name = state.selected; if raw and write(name, raw) then report("Updated: " .. name) end
 	end)
-	-- Keep the most-used profile actions together, above the secondary refresh action.
-	local primaryRow = Instance.new("Frame")
-	primaryRow.Size = UDim2.new(1, 0, 0, 24); primaryRow.BackgroundTransparency = 1
-	primaryRow.LayoutOrder = refreshButton.LayoutOrder; primaryRow.Parent = p.frame
-	refreshButton.LayoutOrder = updateButton.LayoutOrder
 	loadButton.Size = UDim2.new(0.5, -3, 1, 0); loadButton.Parent = primaryRow
 	updateButton.Size = UDim2.new(0.5, -3, 1, 0); updateButton.Position = UDim2.new(0.5, 3, 0, 0); updateButton.Parent = primaryRow
-	createSection(p, "Create New Profile")
+	action("Refresh Profiles", Theme.Elem, refreshFiles)
+	p = Theme.groupBox(root, left, "Delete Profile")
+	label("Removes the selected profile file.")
+	action("Delete Profile", Theme.Off, function()
+		if not state.selected or not ensure() then report("Select a config first.", true); return end
+		local ok, err = pcall(delfile, path(state.selected))
+		if ok then state.selected = nil; refreshFiles(); report("Deleted config.") else report(tostring(err), true) end
+	end)
+	p = Theme.groupBox(root, right, "Create New Profile")
 	local selectionButton = action("Included Tabs", Theme.Elem, function() selectTab(SET, "Profiles Included Tabs") end)
 	register(function()
 		local n, total = 0, 0
@@ -16020,14 +16142,14 @@ do
 		if name == "" or exists(name) then report("Use a new valid config name.", true); return end
 		local raw = profileJson(); if raw and write(name, raw) then report("Saved: " .. name) end
 	end)
-	createSection(p, "Manage Selected Profile")
+	p = Theme.groupBox(root, right, "Manage Selected Profile")
 	action("Duplicate Profile", Theme.Elem, function()
 		local raw = readSelected(); if not raw then return end
 		local base = state.selected:sub(1, 29) .. "_Copy"; local name, n = base, 2
 		while exists(name) do name = base .. "_" .. n; n += 1 end
 		if write(name, raw) then report("Duplicated: " .. name) end
 	end)
-	local rename = textbox("New name for selected config", "NewConfigName")
+	local rename = textbox("New name", "NewConfigName")
 	action("Rename Profile", Theme.Elem, function()
 		local old = state.selected; local raw = readSelected(); if not raw then return end
 		local name = sanitize(rename.Text)
@@ -16037,23 +16159,19 @@ do
 			report(ok and ("Renamed: " .. name) or ("New copy saved; old file not deleted: " .. tostring(err)), not ok)
 		end
 	end)
-	createSection(p, "Delete Profile")
-	action("Delete Profile", Theme.Off, function()
-		if not state.selected or not ensure() then report("Select a config first.", true); return end
-		local ok, err = pcall(delfile, path(state.selected))
-		if ok then state.selected = nil; refreshFiles(); report("Deleted config.") else report(tostring(err), true) end
-	end)
 
 	p = newPage(SET, "Profiles Import Export")
 	Theme.settingsHeader(p, "Import / Export", "Exchange profiles using JSON text. The selected profile is shared with Manage.")
 	statusCard()
-	createSection(p, "JSON Transfer")
+	root = p
+	left, right = Theme.groupColumns(root)
+	local jsonBox
+	p = Theme.groupBox(root, left, "Export")
 	profileSelector()
-	local jsonBox = textbox("JSON profile", "Paste JSON here...", 120)
 	action("Export Selected Profile", Theme.Elem, function()
 		local raw = readSelected(); if raw then jsonBox.Text = raw; report("JSON ready to copy.") end
 	end)
-	createSection(p, "Import New Profile")
+	p = Theme.groupBox(root, right, "Import New Profile")
 	local importName = textbox("New profile name", "ImportedConfig")
 	action("Import as New Profile", Theme.Accent, function()
 		if not ensure() then return end
@@ -16061,11 +16179,15 @@ do
 		if name == "" or exists(name) then report("Use a new valid name.", true); return end
 		if parse(jsonBox.Text) and write(name, jsonBox.Text) then report("Imported: " .. name) end
 	end)
+	p = Theme.groupBox(root, root, "JSON Transfer")
+	jsonBox = textbox("JSON profile", "Paste JSON here...", 120)
 
 	p = newPage(SET, "Profiles Included Tabs")
 	Theme.settingsHeader(p, "Included Tabs", "Choose which settings are saved. Activation keys and modes are always included.")
 	statusCard()
-	createSection(p, "Save Selection")
+	root = p
+	left, right = Theme.groupColumns(root)
+	p = Theme.groupBox(root, left, "Save Selection")
 	local summary = label("0 tabs selected")
 	local function updateSummary()
 		local selected, total = 0, 0
@@ -16079,50 +16201,41 @@ do
 	end
 	action("Select All Tabs", Theme.Elem, function() setTabs(true) end)
 	action("Clear Tab Selection", Theme.Elem, function() setTabs(false) end)
-	createSection(p, "Categories")
-	label("Expand a category to select individual tabs.")
-	for _, c in ipairs(order) do
+	for index, c in ipairs(order) do
 		local cat = Categories[c]
 		if cat then
-			local group = { open = false, items = {}, keys = {} }
-			local header = newButton(p)
-			header.Size = UDim2.new(1, 0, 0, 25)
-			header.TextXAlignment = Enum.TextXAlignment.Left
-			local headerPad = Instance.new("UIPadding"); headerPad.PaddingLeft = UDim.new(0, 8); headerPad.Parent = header
+			local group = { keys = {} }
+			p = Theme.groupBox(root, index % 2 == 1 and right or left, c)
+			local holder = p
 			local function updateGroup()
 				local n = 0
 				for _, k in ipairs(group.keys) do if state.tabs[k] then n += 1 end end
-				header.Text = (group.open and "- " or "+ ") .. c .. ("  (%d/%d)"):format(n, #group.keys)
-				header.BackgroundColor3 = group.open and Theme.TabOn or Theme.Elem
-				for _, item in ipairs(group.items) do item.Visible = group.open end
+				holder.title.Text = c .. ("  (%d/%d)"):format(n, #group.keys)
 			end
 			group.update = updateGroup; state.groups[c] = group
-			header.MouseButton1Click:Connect(function() group.open = not group.open; updateGroup() end)
-			local toggleGroup = action("Toggle all tabs in " .. c, Theme.Elem, function()
+			action("Toggle All", Theme.Elem, function()
 				local all = true
 				for _, k in ipairs(group.keys) do if not state.tabs[k] then all = false; break end end
 				for _, k in ipairs(group.keys) do state.tabs[k] = not all; state.rows[k]() end
 				updateSummary()
 			end)
-			table.insert(group.items, toggleGroup)
 			for _, name in ipairs(cat.list) do
 				local page = cat.pages[name]
 				if #page.keys > 0 then
 					local k = id(c, name)
 					table.insert(group.keys, k)
 					local row = Instance.new("TextButton")
-					row.Size = UDim2.new(1, 0, 0, 22); row.BackgroundTransparency = 1
+					row.Size = UDim2.new(1, 0, 0, 20); row.BackgroundTransparency = 1
 					row.BorderSizePixel = 0; row.Text = ""; row.AutoButtonColor = false
 					row.LayoutOrder = nextOrder(p); row.Parent = p.frame
-					table.insert(group.items, row)
 					local box = Instance.new("Frame")
-					box.Position = UDim2.fromOffset(12, 5); box.Size = UDim2.fromOffset(12, 12)
+					box.Position = UDim2.fromOffset(0, 4); box.Size = UDim2.fromOffset(12, 12)
 					box.BorderSizePixel = 0; box.Parent = row
 					local fill = Instance.new("Frame")
 					fill.Position = UDim2.fromOffset(1, 1); fill.Size = UDim2.fromOffset(10, 10)
 					fill.BorderSizePixel = 0; fill.Parent = box
 					local textLabel = Instance.new("TextLabel")
-					textLabel.Position = UDim2.fromOffset(32, 0); textLabel.Size = UDim2.new(1, -32, 1, 0)
+					textLabel.Position = UDim2.fromOffset(20, 0); textLabel.Size = UDim2.new(1, -20, 1, 0)
 					textLabel.BackgroundTransparency = 1; textLabel.TextXAlignment = Enum.TextXAlignment.Left
 					textLabel.TextTruncate = Enum.TextTruncate.AtEnd; textLabel.Text = profileName(c, name)
 					Theme.label(textLabel, 14); textLabel.Parent = row
@@ -16137,6 +16250,7 @@ do
 			updateGroup()
 		end
 	end
+	p = root
 	register(updateSummary, p)
 	refreshFiles()
 end
