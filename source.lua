@@ -253,9 +253,9 @@ local Config = {
 	A3DDeadzone = 0,
 	A3DJitter = 0,
 	A3DEaseEnabled = false,
-	A3DEasePreset = "Ease Out",
-	A3DEaseX1 = 0.15,
-	A3DEaseY1 = 0.85,
+	A3DEasePreset = "Fast Finish",
+	A3DEaseX1 = 0.2,
+	A3DEaseY1 = 0.9,
 	A3DEaseX2 = 0.45,
 	A3DEaseY2 = 1,
 	A3DEaseRange = 200,
@@ -870,19 +870,21 @@ end
 local Rem = { [""] = { 0, 0 }, A3D = { 0, 0 }, Flick = { 0, 0 }, A3DFlick = { 0, 0 }, A3DShot = { 0, 0 } }
 
 Flick3DState.easePresets = {
-	["Ease Out"] = { 0.15, 0.85, 0.45, 1 },
-	["Ease In"] = { 0.55, 0, 0.85, 0.15 },
-	["Ease In-Out"] = { 0.45, 0, 0.55, 1 },
-	Linear = { 0, 0, 1, 1 },
-	Snap = { 0.05, 0.95, 0.2, 1 },
-	["Soft Landing"] = { 0.25, 0.1, 0.25, 1 },
+	["Fast Finish"] = { 0.2, 0.9 },
+	Balanced = { 0.5, 0.5 },
+	["Soft Finish"] = { 0.8, 0.1 },
 }
 Flick3DState.easeLive = { x = 0, y = 0, t = -math.huge }
 
-function Flick3DState.easePoints()
+function Flick3DState.easePoint()
 	local preset = Flick3DState.easePresets[Config.A3DEasePreset]
-	if preset then return preset[1], preset[2], preset[3], preset[4] end
-	return Config.A3DEaseX1, Config.A3DEaseY1, Config.A3DEaseX2, Config.A3DEaseY2
+	if preset then return preset[1], preset[2] end
+	return math.clamp(Config.A3DEaseX1, 0, 1), math.clamp(Config.A3DEaseY1, 0, 1)
+end
+
+function Flick3DState.easePoints()
+	local px, py = Flick3DState.easePoint()
+	return px * 2 / 3, py * 2 / 3, 1 + (px - 1) * 2 / 3, 1 + (py - 1) * 2 / 3
 end
 
 function Flick3DState.bezier(t, x1, y1, x2, y2)
@@ -2062,6 +2064,85 @@ do
 	end
 end
 
+function Theme.broadcast(message)
+	local old = Screen:FindFirstChild("LogicBroadcast")
+	if old then old:Destroy() end
+	local toast = Instance.new("TextButton")
+	toast.Name = "LogicBroadcast"
+	toast.AnchorPoint = Vector2.new(0.5, 0)
+	toast.Position = UDim2.new(0.5, 0, 0, 70)
+	toast.Size = UDim2.fromOffset(340, 0)
+	toast.AutomaticSize = Enum.AutomaticSize.Y
+	toast.BackgroundColor3 = Theme.Window
+	toast.BorderSizePixel = 0
+	toast.AutoButtonColor = false
+	toast.Selectable = false
+	toast.Text = ""
+	toast.ZIndex = 900
+	local inner = Instance.new("Frame")
+	inner.Position = UDim2.fromOffset(1, 1)
+	inner.Size = UDim2.new(1, -2, 0, 0)
+	inner.AutomaticSize = Enum.AutomaticSize.Y
+	inner.BackgroundColor3 = Theme.Body
+	inner.BorderSizePixel = 0
+	inner.ZIndex = 901
+	inner.Parent = toast
+	local pad = Instance.new("UIPadding")
+	pad.PaddingTop = UDim.new(0, 2)
+	pad.PaddingBottom = UDim.new(0, 9)
+	pad.PaddingLeft = UDim.new(0, 9)
+	pad.PaddingRight = UDim.new(0, 9)
+	pad.Parent = inner
+	local layout = Instance.new("UIListLayout")
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Padding = UDim.new(0, 5)
+	layout.Parent = inner
+	local head = Instance.new("TextLabel")
+	head.Size = UDim2.new(1, 0, 0, 22)
+	head.BackgroundTransparency = 1
+	head.Text = "Logic  -  Broadcast"
+	head.TextXAlignment = Enum.TextXAlignment.Left
+	Theme.label(head, 17, Theme.TitleText)
+	head.LayoutOrder = 1
+	head.ZIndex = 902
+	head.Parent = inner
+	local line = Instance.new("Frame")
+	line.Size = UDim2.new(1, 0, 0, 1)
+	line.BackgroundColor3 = Theme.Section
+	line.BorderSizePixel = 0
+	line.LayoutOrder = 2
+	line.ZIndex = 902
+	line.Parent = inner
+	local body = Instance.new("TextLabel")
+	body.Size = UDim2.new(1, 0, 0, 0)
+	body.AutomaticSize = Enum.AutomaticSize.Y
+	body.BackgroundTransparency = 1
+	body.TextWrapped = true
+	body.TextXAlignment = Enum.TextXAlignment.Left
+	body.Text = message
+	Theme.label(body, 15, Color3.new(1, 1, 1))
+	body.LayoutOrder = 3
+	body.ZIndex = 902
+	body.Parent = inner
+	local hint = Instance.new("TextLabel")
+	hint.Size = UDim2.new(1, 0, 0, 14)
+	hint.BackgroundTransparency = 1
+	hint.Text = "Click to close"
+	hint.TextXAlignment = Enum.TextXAlignment.Right
+	Theme.label(hint, 13, Theme.Sub)
+	hint.LayoutOrder = 4
+	hint.ZIndex = 902
+	hint.Parent = inner
+	local function fit()
+		toast.Size = UDim2.fromOffset(340, inner.AbsoluteSize.Y + 2)
+	end
+	inner:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
+	toast.MouseButton1Click:Connect(function() toast:Destroy() end)
+	toast.Parent = Screen
+	fit()
+	task.delay(20, function() if toast.Parent then toast:Destroy() end end)
+end
+
 do
     local AUTH_API = "https://keyauth-u56.pages.dev"
     local AuthHttp = game:GetService("HttpService")
@@ -2517,8 +2598,13 @@ do
                 while Auth.authorized and not Auth.invalid and Screen.Parent do
                     task.wait(3)
                     if not Auth.authorized or Auth.invalid or not Screen.Parent then break end
-                    local data = authRequest("/api/v1/client/status", "POST", nil, Auth.token)
+                    local data = authRequest("/api/v1/client/status", "POST", { since = Auth.lastBroadcast or 0 }, Auth.token)
                     local state = type(data) == "table" and data.state or nil
+                    local cast = state == "active" and type(data.broadcast) == "table" and data.broadcast or nil
+                    if cast and type(cast.id) == "number" and type(cast.message) == "string" and cast.id > (Auth.lastBroadcast or 0) then
+                        Auth.lastBroadcast = cast.id
+                        Theme.broadcast(cast.message)
+                    end
                     if type(state) == "string" and state ~= "active" and messages[state] then
                         local text = messages[state]
                         if state == "banned" then
@@ -9164,7 +9250,7 @@ end
 
 local function buildUI()
 
-local FULL_SIZE = UDim2.fromOffset(580, math.clamp((workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize.Y or 800) - 100, 420, 660))
+local FULL_SIZE = UDim2.fromOffset(500, 440)
 local Window = Instance.new("Frame")
 Window.Name = "Window"
 Window.Size = FULL_SIZE
@@ -10062,10 +10148,10 @@ Theme.help = {
 	A3DSmoothnessX = "Extra smoothing for left and right movement. Higher values make horizontal tracking calmer.",
 	A3DSmoothnessY = "Extra smoothing for up and down movement. Higher values make vertical tracking calmer, useful against jumping targets.",
 	A3DStrength = "How strongly the aim follows the target. Low values give a light, subtle help that feels like your own aim; high values give a firm, precise lock.",
-	A3DEaseEnabled = "Shapes how strongly the aim pulls depending on how far the target is. Use it to get a fast pull from far away and a soft landing on the target, or the opposite. The graph below shows the curve; while tracking, a ring marks where you are on it.",
-	A3DEasePreset = "Ready-made curves. Ease Out: strong pull until very close, crisp finish. Ease In: gentle start, firm when far. Ease In-Out: soft at both ends. Snap: almost instant. Soft Landing: quick pull that slows down right on the target. Dragging a handle switches to Custom.",
-	A3DEaseX1 = "The easing curve. Left = on the target, right = the Curve Range away; up = stronger pull. Drag the two diamond handles to shape it. Example: drag the left handle up for a snappy finish, or down for a gentle landing. The faint line marks the Minimum Pull.",
-	A3DEaseRange = "The distance in pixels that the right edge of the graph stands for. Targets farther than this get the pull shown at the right edge. Set it close to your FOV radius, for example 200 px.",
+	A3DEaseEnabled = "Changes how strong the aim pull is depending on how close you are to the target. Use it for a quick pull from far away that eases off on the target, or the opposite.",
+	A3DEasePreset = "Fast Finish: keeps pulling strongly until you are on the target. Balanced: the pull grows evenly with distance. Soft Finish: pulls firmly from far away and gently near the target, so you keep fine control. Dragging the dot switches to Custom.",
+	A3DEaseX1 = "The pull curve. Left is on the target, right is the Range away; higher means a stronger pull. Drag the dot up for a snappier finish or down for a softer one. While tracking, a small dot shows where you are on the curve.",
+	A3DEaseRange = "How far from the target, in pixels, the right edge of the graph is. Farther targets get full pull. A good value is close to your FOV radius, for example 200 px.",
 	A3DEaseFloor = "The weakest pull the curve can give, so the aim never stalls just before the target. 5 to 10% is a good starting point; raise it if tracking feels sticky right next to the target.",
 	A3DJitter = "Adds a tiny random shake to the movement so it looks more human (Mouse Move only). Keep it small, 1 to 3 px.",
 	A3DFlickEnabled = "Makes the first move to a new target a quick snap, then switches to your normal smooth tracking. You get fast target acquisition and smooth follow-up. Flick Shot has its own separate settings.",
@@ -11068,11 +11154,11 @@ local function createSlider(page, text, key, min, max, step, opts)
 end
 
 function Theme.easingEditor(page, opts)
-	for _, k in ipairs({ "A3DEaseX1", "A3DEaseY1", "A3DEaseX2", "A3DEaseY2" }) do table.insert(page.keys, k) end
-	local H, N = 172, 40
+	for _, k in ipairs({ "A3DEaseX1", "A3DEaseY1" }) do table.insert(page.keys, k) end
+	local H, N = 150, 32
 	local holder = Instance.new("Frame")
 	holder.Name = "EasingEditor"
-	holder.Size = UDim2.new(1, 0, 0, H + 20)
+	holder.Size = UDim2.new(1, 0, 0, H + 18)
 	holder.BackgroundTransparency = 1
 	holder.LayoutOrder = nextOrder(page)
 	holder.Parent = page.frame
@@ -11083,32 +11169,29 @@ function Theme.easingEditor(page, opts)
 	panel.BorderSizePixel = 0
 	panel.ClipsDescendants = true
 	panel.Parent = holder
-	Theme.border(panel, Theme.WellLine)
+	Theme.border(panel, Theme.Border)
 	local plot = Instance.new("Frame")
 	plot.Name = "Plot"
-	plot.Position = UDim2.fromOffset(12, 18)
-	plot.Size = UDim2.new(1, -24, 1, -36)
+	plot.Position = UDim2.fromOffset(46, 10)
+	plot.Size = UDim2.new(1, -56, 1, -30)
 	plot.BackgroundTransparency = 1
 	plot.Parent = panel
-	local function line(parent, color, transparency, z)
+	local function line(parent, color, z)
 		local f = Instance.new("Frame")
 		f.BackgroundColor3 = color
-		f.BackgroundTransparency = transparency or 0
 		f.BorderSizePixel = 0
 		f.AnchorPoint = Vector2.new(0.5, 0.5)
 		f.ZIndex = z or 1
 		f.Parent = parent
 		return f
 	end
-	for i = 0, 8 do
-		local major = i % 2 == 0
-		local edge = i == 0 or i == 8
-		local color = edge and Theme.Border or (major and Theme.Border or Theme.FrameLine)
+	for i = 0, 4 do
+		local color = (i == 0 or i == 4) and Theme.Border or Theme.FrameLine
 		local v = line(plot, color)
-		v.Position = UDim2.fromScale(i / 8, 0.5)
+		v.Position = UDim2.fromScale(i / 4, 0.5)
 		v.Size = UDim2.new(0, 1, 1, 0)
 		local h = line(plot, color)
-		h.Position = UDim2.fromScale(0.5, i / 8)
+		h.Position = UDim2.fromScale(0.5, i / 4)
 		h.Size = UDim2.new(1, 0, 0, 1)
 	end
 	local cols = {}
@@ -11117,117 +11200,75 @@ function Theme.easingEditor(page, opts)
 		c.AnchorPoint = Vector2.new(0, 1)
 		c.Position = UDim2.fromScale((i - 1) / N, 1)
 		c.BackgroundColor3 = Theme.Accent
-		c.BackgroundTransparency = 0.72
+		c.BackgroundTransparency = 0.78
 		c.BorderSizePixel = 0
 		c.ZIndex = 2
 		c.Parent = plot
-		local g = Instance.new("UIGradient")
-		g.Rotation = 90
-		g.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(1, 0.85) })
-		g.Parent = c
 		cols[i] = c
 	end
-	local floorDashes = {}
-	for i = 1, 16 do
-		local d = Instance.new("Frame")
-		d.AnchorPoint = Vector2.new(0, 0.5)
-		d.Size = UDim2.new(1 / 32, 0, 0, 1)
-		d.BackgroundColor3 = Theme.SectionShade
-		d.BorderSizePixel = 0
-		d.ZIndex = 3
-		d.Parent = plot
-		floorDashes[i] = d
-	end
 	local segs = {}
-	for i = 1, N do segs[i] = line(plot, Theme.SliderTop, 0, 5) end
-	local arms = { line(plot, Theme.Sub, 0.45, 4), line(plot, Theme.Sub, 0.45, 4) }
-	for _, corner in ipairs({ { 0, 1 }, { 1, 0 } }) do
-		local e = line(plot, Theme.Sub, 0, 6)
-		e.Position = UDim2.fromScale(corner[1], corner[2])
-		e.Size = UDim2.fromOffset(5, 5)
-	end
-	local guideV = line(plot, Theme.SliderTop, 0.6, 6)
-	local guideH = line(plot, Theme.SliderTop, 0.6, 6)
+	for i = 1, N do segs[i] = line(plot, Theme.SliderTop, 5) end
+	local handle = Instance.new("TextButton")
+	handle.Name = "Handle"
+	handle.AnchorPoint = Vector2.new(0.5, 0.5)
+	handle.Size = UDim2.fromOffset(11, 11)
+	handle.BackgroundColor3 = Theme.Text
+	handle.BorderSizePixel = 0
+	handle.Text = ""
+	handle.AutoButtonColor = false
+	handle.Selectable = false
+	handle.ZIndex = 9
+	handle.Parent = plot
+	Instance.new("UICorner", handle).CornerRadius = UDim.new(1, 0)
+	local handleStroke = Instance.new("UIStroke")
+	handleStroke.Color = Theme.Accent
+	handleStroke.Thickness = 2
+	handleStroke.Parent = handle
+	handle.MouseEnter:Connect(function() handle.Size = UDim2.fromOffset(13, 13) end)
+	handle.MouseLeave:Connect(function() handle.Size = UDim2.fromOffset(11, 11) end)
 	local live = Instance.new("Frame")
 	live.AnchorPoint = Vector2.new(0.5, 0.5)
-	live.Size = UDim2.fromOffset(9, 9)
-	live.BackgroundTransparency = 1
+	live.Size = UDim2.fromOffset(7, 7)
+	live.BackgroundColor3 = Theme.Accent
+	live.BorderSizePixel = 0
 	live.ZIndex = 8
 	live.Visible = false
 	live.Parent = plot
 	Instance.new("UICorner", live).CornerRadius = UDim.new(1, 0)
-	local liveStroke = Instance.new("UIStroke")
-	liveStroke.Color = Color3.new(1, 1, 1)
-	liveStroke.Thickness = 1.5
-	liveStroke.Parent = live
-	guideV.Visible, guideH.Visible = false, false
-	local handles = {}
-	for i = 1, 2 do
-		local hnd = Instance.new("TextButton")
-		hnd.Name = "Handle" .. i
-		hnd.AnchorPoint = Vector2.new(0.5, 0.5)
-		hnd.Size = UDim2.fromOffset(11, 11)
-		hnd.Rotation = 45
-		hnd.BackgroundColor3 = Theme.Body
-		hnd.BorderSizePixel = 0
-		hnd.Text = ""
-		hnd.AutoButtonColor = false
-		hnd.Selectable = false
-		hnd.ZIndex = 9
-		hnd.Parent = plot
-		local st = Instance.new("UIStroke")
-		st.Color = Theme.SliderTop
-		st.Thickness = 1.5
-		st.Parent = hnd
-		local core = Instance.new("Frame")
-		core.AnchorPoint = Vector2.new(0.5, 0.5)
-		core.Position = UDim2.fromScale(0.5, 0.5)
-		core.Size = UDim2.fromOffset(3, 3)
-		core.BackgroundColor3 = Theme.Text
-		core.BorderSizePixel = 0
-		core.ZIndex = 10
-		core.Parent = hnd
-		hnd.MouseEnter:Connect(function() st.Color = Color3.new(1, 1, 1); hnd.Size = UDim2.fromOffset(13, 13) end)
-		hnd.MouseLeave:Connect(function() st.Color = Theme.SliderTop; hnd.Size = UDim2.fromOffset(11, 11) end)
-		handles[i] = hnd
-	end
-	local function text(parent, value, anchor, position, align, color)
+	local function text(parent, value, anchor, position, align)
 		local t = Instance.new("TextLabel")
 		t.AnchorPoint = anchor
 		t.Position = position
-		t.Size = UDim2.fromOffset(120, 14)
+		t.Size = UDim2.fromOffset(60, 14)
 		t.BackgroundTransparency = 1
 		t.Text = value
 		t.TextXAlignment = align
-		Theme.label(t, 13, color or Theme.Sub)
+		Theme.label(t, 13, Theme.Sub)
 		t.ZIndex = 7
 		t.Parent = parent
 		return t
 	end
-	text(panel, "PULL", Vector2.new(0, 0), UDim2.fromOffset(12, 2), Enum.TextXAlignment.Left)
-	local presetTag = text(panel, "", Vector2.new(1, 0), UDim2.new(1, -12, 0, 2), Enum.TextXAlignment.Right, Theme.Text)
-	text(panel, "0", Vector2.new(0, 1), UDim2.new(0, 12, 1, -2), Enum.TextXAlignment.Left)
-	text(panel, "DISTANCE TO TARGET", Vector2.new(0.5, 1), UDim2.new(0.5, 0, 1, -2), Enum.TextXAlignment.Center)
-	local rangeTag = text(panel, "", Vector2.new(1, 1), UDim2.new(1, -12, 1, -2), Enum.TextXAlignment.Right)
-	local floorTag = text(plot, "min", Vector2.new(1, 1), UDim2.new(1, -2, 0, 0), Enum.TextXAlignment.Right)
-	floorTag.ZIndex = 4
-	local readout = text(holder, "", Vector2.new(0, 0), UDim2.fromOffset(0, H + 3), Enum.TextXAlignment.Left)
-	readout.Size = UDim2.new(1, 0, 0, 14)
+	text(panel, "Strong", Vector2.new(1, 0), UDim2.fromOffset(42, 4), Enum.TextXAlignment.Right)
+	text(panel, "Weak", Vector2.new(1, 1), UDim2.new(0, 42, 1, -16), Enum.TextXAlignment.Right)
+	text(panel, "On target", Vector2.new(0, 1), UDim2.new(0, 46, 1, -2), Enum.TextXAlignment.Left)
+	local farTag = text(panel, "Far", Vector2.new(1, 1), UDim2.new(1, -10, 1, -2), Enum.TextXAlignment.Right)
+	local hint = text(holder, "Drag the dot: up = stronger pull, right = it applies from farther away.", Vector2.new(0, 0), UDim2.fromOffset(0, H + 3), Enum.TextXAlignment.Left)
+	hint.Size = UDim2.new(1, 0, 0, 14)
+	hint.TextTruncate = Enum.TextTruncate.AtEnd
 
-	local function place(f, ax, ay, bx, by, w, h, thickness)
+	local function place(f, ax, ay, bx, by, w, h)
 		local px, py = ax * w, (1 - ay) * h
 		local qx, qy = bx * w, (1 - by) * h
 		local dx, dy = qx - px, qy - py
 		f.Position = UDim2.fromOffset((px + qx) * 0.5, (py + qy) * 0.5)
-		f.Size = UDim2.fromOffset(math.sqrt(dx * dx + dy * dy) + 1, thickness)
+		f.Size = UDim2.fromOffset(math.sqrt(dx * dx + dy * dy) + 1, 2)
 		f.Rotation = math.deg(math.atan2(dy, dx))
 	end
 	local function render()
 		local x1, y1, x2, y2 = Flick3DState.easePoints()
-		local enabled = Config.A3DEaseEnabled
+		local hx, hy = Flick3DState.easePoint()
 		for i = 1, N do
-			local y = Flick3DState.easeAt((i - 0.5) / N)
-			cols[i].Size = UDim2.new(1 / N, 1, y, 0)
+			cols[i].Size = UDim2.new(1 / N, 1, Flick3DState.easeAt((i - 0.5) / N), 0)
 		end
 		local scale = math.max(WindowScale.Scale, 0.01)
 		local w, h = plot.AbsoluteSize.X / scale, plot.AbsoluteSize.Y / scale
@@ -11235,75 +11276,47 @@ function Theme.easingEditor(page, opts)
 			local px, py = 0, 0
 			for i = 1, N do
 				local qx, qy = Flick3DState.bezier(i / N, x1, y1, x2, y2)
-				place(segs[i], px, py, qx, qy, w, h, 2)
+				place(segs[i], px, py, qx, qy, w, h)
 				px, py = qx, qy
 			end
-			place(arms[1], 0, 0, x1, y1, w, h, 1)
-			place(arms[2], 1, 1, x2, y2, w, h, 1)
 		end
-		handles[1].Position = UDim2.fromScale(x1, 1 - y1)
-		handles[2].Position = UDim2.fromScale(x2, 1 - y2)
-		local floor = math.clamp(Config.A3DEaseFloor, 0, 100) / 100
-		for i, d in ipairs(floorDashes) do d.Position = UDim2.fromScale((i - 1) * 2 / 32, 1 - floor) end
-		floorTag.Position = UDim2.new(1, -2, 1 - floor, -1)
-		presetTag.Text = Config.A3DEasePreset
-		rangeTag.Text = tostring(math.floor(Config.A3DEaseRange + 0.5)) .. " px"
-		readout.Text = ("cubic-bezier(%.2f, %.2f, %.2f, %.2f)"):format(x1, y1, x2, y2)
-		panel.BackgroundTransparency = 0
-		for _, seg in ipairs(segs) do seg.BackgroundTransparency = enabled and 0 or 0.5 end
+		handle.Position = UDim2.fromScale(hx, 1 - hy)
+		farTag.Text = tostring(math.floor(Config.A3DEaseRange + 0.5)) .. " px"
 	end
 	plot:GetPropertyChangedSignal("AbsoluteSize"):Connect(render)
 	register(render, page)
 
-	local dragging
-	local function pointerPoint()
+	local dragging = false
+	local function setFromMouse()
 		local m = UserInputService:GetMouseLocation()
 		local inset = GuiService:GetGuiInset()
 		local pos, size = plot.AbsolutePosition, plot.AbsoluteSize
 		local x = (m.X - inset.X - pos.X) / math.max(1, size.X)
 		local y = 1 - (m.Y - inset.Y - pos.Y) / math.max(1, size.Y)
-		return math.clamp(math.floor(x * 100 + 0.5) / 100, 0, 1), math.clamp(math.floor(y * 100 + 0.5) / 100, 0, 1)
-	end
-	for i, hnd in ipairs(handles) do
-		hnd.MouseButton1Down:Connect(function()
-			if opts and opts.lock and opts.lock() then return end
-			local x1, y1, x2, y2 = Flick3DState.easePoints()
-			Config.A3DEaseX1, Config.A3DEaseY1, Config.A3DEaseX2, Config.A3DEaseY2 = x1, y1, x2, y2
-			Config.A3DEasePreset = "Custom"
-			dragging = i
-		end)
-	end
-	bind(UserInputService.InputChanged, function(input)
-		if not dragging or input.UserInputType ~= Enum.UserInputType.MouseMovement then return end
-		local x, y = pointerPoint()
-		if dragging == 1 then
-			Config.A3DEaseX1, Config.A3DEaseY1 = x, y
-		else
-			Config.A3DEaseX2, Config.A3DEaseY2 = x, y
-		end
+		Config.A3DEaseX1 = math.clamp(math.floor(x * 100 + 0.5) / 100, 0.02, 0.98)
+		Config.A3DEaseY1 = math.clamp(math.floor(y * 100 + 0.5) / 100, 0, 1)
+		Config.A3DEasePreset = "Custom"
 		render()
+	end
+	handle.MouseButton1Down:Connect(function()
+		if opts and opts.lock and opts.lock() then return end
+		dragging = true
+		setFromMouse()
+	end)
+	bind(UserInputService.InputChanged, function(input)
+		if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then setFromMouse() end
 	end)
 	bind(UserInputService.InputEnded, function(input)
 		if dragging and input.UserInputType == Enum.UserInputType.MouseButton1 then
-			dragging = nil
+			dragging = false
 			refreshAll()
 		end
 	end)
 	bind(RunService.Heartbeat, function()
 		local data = Flick3DState.easeLive
 		local show = Config.A3DEaseEnabled and clock() - data.t < 0.15 and panel.AbsoluteSize.X > 0
-		if live.Visible ~= show then
-			live.Visible = show
-			guideV.Visible = show
-			guideH.Visible = show
-		end
-		if show then
-			live.Position = UDim2.fromScale(data.x, 1 - data.y)
-			guideV.Position = UDim2.fromScale(data.x, 1 - data.y * 0.5)
-			guideV.Size = UDim2.new(0, 1, data.y, 0)
-			guideH.Position = UDim2.fromScale(data.x * 0.5, 1 - data.y)
-			guideH.Size = UDim2.new(data.x, 0, 0, 1)
-		end
+		if live.Visible ~= show then live.Visible = show end
+		if show then live.Position = UDim2.fromScale(data.x, 1 - data.y) end
 	end)
 	addDesc(page, opts)
 end
@@ -15372,7 +15385,7 @@ newCategory("Settings", 90)
 local AIM = "Aim"
 local A3D = "Aim"
 Theme.smoothSub = {
-	seq = { "General", "Selection", "Targets", "FOV", "Smoothing",
+	seq = { "General", "Selection", "Targets", "Smoothing",
 		"Smoothing General", "Smoothing Flick", "Smoothing Adjustment", "Smoothing Prediction" },
 	parent = { ["Smoothing General"] = "Smoothing", ["Smoothing Flick"] = "Smoothing",
 		["Smoothing Adjustment"] = "Smoothing", ["Smoothing Prediction"] = "Smoothing" },
@@ -15381,7 +15394,7 @@ Theme.smoothSub = {
 	expander = { Smoothing = true },
 }
 newSidebarGroups("Aim", {
-	{ key = "3D", title = "Aim Assist", open = true, seq = { "General", "Selection", "Targets", "FOV", "Smoothing", "Smoothing General", "Smoothing Flick", "Smoothing Adjustment", "Smoothing Prediction", "Flick Shot", "Trigger Bot" }, parent = Theme.smoothSub.parent,
+	{ key = "3D", title = "Aim Assist", open = true, seq = { "General", "Selection", "Targets", "Smoothing", "Smoothing General", "Smoothing Flick", "Smoothing Adjustment", "Smoothing Prediction", "Flick Shot", "Trigger Bot" }, parent = Theme.smoothSub.parent,
 		label = Theme.smoothSub.label, expander = Theme.smoothSub.expander },
 })
 local MOVE = "Misc"
@@ -16185,10 +16198,6 @@ do
 			lockText = NA,
 		})
 	end
-end
-
-do
-	local p = newPage(A3D, "3D FOV")
 	createBanner(p, "Global Mode is active: FOV controls are hidden", function() return Config.A3DGlobalMode end)
 	Theme.conditional(p, function() return not Config.A3DGlobalMode end, function()
 	createSection(p, "Field of View")
@@ -16242,9 +16251,9 @@ do
 	createSection(p, "Custom Easing")
 	createToggle(p, "Custom Easing", "A3DEaseEnabled", {})
 	Theme.conditional(p, function() return Config.A3DEaseEnabled end, function()
-		createCycle(p, "Curve Preset", "A3DEasePreset", { "Ease Out", "Ease In", "Ease In-Out", "Linear", "Snap", "Soft Landing", "Custom" }, {})
+		createCycle(p, "Curve", "A3DEasePreset", { "Fast Finish", "Balanced", "Soft Finish", "Custom" }, {})
 		Theme.easingEditor(p, {})
-		createSlider(p, "Curve Range (px)", "A3DEaseRange", 20, 800, 5, {})
+		createSlider(p, "Range (px)", "A3DEaseRange", 20, 800, 5, {})
 		createSlider(p, "Minimum Pull (%)", "A3DEaseFloor", 1, 60, 1, {})
 	end)
 	local p = newPage(A3D, "3D Smoothing Flick")
@@ -16637,6 +16646,24 @@ function Theme.groupColumns(page)
 		layout.Parent = col
 		cols[i] = { frame = col, order = 0 }
 	end
+	local function relayout()
+		local scale = math.max(WindowScale.Scale, 0.01)
+		local left, right = cols[1].frame, cols[2].frame
+		if row.AbsoluteSize.X / scale < 400 then
+			left.Position = UDim2.new()
+			left.Size = UDim2.new(1, 0, 0, 0)
+			right.Size = UDim2.new(1, 0, 0, 0)
+			right.Position = UDim2.fromOffset(0, left.AbsoluteSize.Y / scale + 8)
+		else
+			left.Position = UDim2.new()
+			left.Size = UDim2.new(0.5, -4, 0, 0)
+			right.Size = UDim2.new(0.5, -4, 0, 0)
+			right.Position = UDim2.new(0.5, 4, 0, 0)
+		end
+	end
+	row:GetPropertyChangedSignal("AbsoluteSize"):Connect(relayout)
+	cols[1].frame:GetPropertyChangedSignal("AbsoluteSize"):Connect(relayout)
+	relayout()
 	return cols[1], cols[2]
 end
 
