@@ -9250,7 +9250,7 @@ end
 
 local function buildUI()
 
-local FULL_SIZE = UDim2.fromOffset(580, 440)
+local FULL_SIZE = UDim2.fromOffset(604, 440)
 local Window = Instance.new("Frame")
 Window.Name = "Window"
 Window.Size = FULL_SIZE
