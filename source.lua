@@ -2102,7 +2102,7 @@ do
 
     local overlay = mk("Frame", {
         Name = "LogicAuthGate", Size = UDim2.fromScale(1, 1), BackgroundColor3 = WEB.page,
-        BackgroundTransparency = 0.04, BorderSizePixel = 0, Active = true, ZIndex = 50,
+        BackgroundTransparency = 0.04, BorderSizePixel = 0, Active = true, ZIndex = 50, Visible = false,
     }, Screen)
     for index, width in ipairs({ 560, 420, 280 }) do
         local glow = mk("Frame", {
@@ -2657,15 +2657,17 @@ do
     gate.saved = readSavedLogin()
     if gate.saved then usernameBox.Text = gate.saved.username end
     paintRemember()
-    if type(requestFunction) ~= "function" then
-        setAuthStatus("This executor does not expose a supported HTTP request function.", "error")
-    elseif gate.saved and gate.saved.remember then
+    if type(requestFunction) == "function" and gate.saved and gate.saved.remember then
         gate.hidden = true
-        overlay.Visible = false
         task.delay(6, function()
             if gate.hidden and not Auth.authorized and not gate.destroyed then revealGate() end
         end)
         task.defer(attemptLogin, true)
+    else
+        revealGate()
+        if type(requestFunction) ~= "function" then
+            setAuthStatus("This executor does not expose a supported HTTP request function.", "error")
+        end
     end
 
     while not Auth.authorized and Screen.Parent do
