@@ -2133,14 +2133,12 @@ do
         return decoded, responseStatus or 0, nil
     end
 
-    local REGISTER_URL = DASHBOARD_URL .. "/register"
-    local RECOVER_URL = DASHBOARD_URL .. "/login?mode=recover"
     local LOGIN_FOLDER = "Logic"
     local LOGIN_FILE = "Logic/login.json"
     local WEB = {
-        button = Theme.Accent,
-        buttonHover = Theme.SliderTop,
-        buttonBusy = Theme.Elem,
+        button = Theme.Elem,
+        buttonHover = Color3.fromRGB(26, 26, 28),
+        buttonBusy = Theme.Well,
         input = Theme.Elem,
         inputBorder = Theme.Border,
         focus = Theme.Accent,
@@ -2170,7 +2168,7 @@ do
     }, Screen)
     local window = mk("Frame", {
         Name = "Window", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
-        Size = UDim2.fromOffset(340, 420), BackgroundColor3 = Theme.Window, BorderSizePixel = 0,
+        Size = UDim2.fromOffset(280, 300), BackgroundColor3 = Theme.Window, BorderSizePixel = 0,
         Active = true, ZIndex = 51,
     }, overlay)
     local accentBorder = mk("Frame", {
@@ -2182,14 +2180,9 @@ do
         BackgroundColor3 = Theme.Body, BorderSizePixel = 0, ZIndex = 51,
     }, accentBorder)
     styled(mk("TextLabel", {
-        Name = "Title", Position = UDim2.fromOffset(8, 0), Size = UDim2.new(0, 150, 0, 24),
-        BackgroundTransparency = 1, Text = "Logic", TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 52,
+        Name = "Title", Position = UDim2.fromOffset(8, 0), Size = UDim2.new(1, -16, 0, 24),
+        BackgroundTransparency = 1, Text = "Logic - Loader", TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 52,
     }, body), 17, Theme.TitleText)
-    styled(mk("TextLabel", {
-        Name = "Subtitle", AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -8, 0, 0),
-        Size = UDim2.new(0, 150, 0, 24), BackgroundTransparency = 1, Text = "Login",
-        TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 52,
-    }, body), 15, Theme.Sub)
     local frameBox = mk("Frame", {
         Name = "FrameBox", Position = UDim2.fromOffset(1, 24), Size = UDim2.new(1, -2, 1, -25),
         BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 52,
@@ -2200,46 +2193,28 @@ do
         BackgroundColor3 = Theme.Well, BorderSizePixel = 0, ZIndex = 52,
     }, body)
     Theme.border(well, Theme.WellLine)
-    local tabBar = mk("Frame", {
-        Name = "Tabs", Position = UDim2.fromOffset(6, 29), Size = UDim2.new(1, -12, 0, 18),
-        BackgroundTransparency = 1, ZIndex = 53,
+    local box = mk("Frame", {
+        Name = "Credentials", Position = UDim2.fromOffset(14, 37), Size = UDim2.new(1, -28, 1, -51),
+        BackgroundColor3 = Theme.Panel, BorderSizePixel = 0, ZIndex = 53,
     }, body)
-    mk("UIListLayout", {
-        FillDirection = Enum.FillDirection.Horizontal, SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 3),
-    }, tabBar)
-    local function gateTab(text, order, selected)
-        local button = mk("TextButton", {
-            Name = text, Size = UDim2.new(0.5, -1.5, 1, 0), Text = text, LayoutOrder = order, ZIndex = 54,
-        }, tabBar)
-        Theme.tab(button)
-        mk("Frame", {
-            Name = "Seam", Position = UDim2.new(0, 0, 1, 0), Size = UDim2.new(1, 0, 0, 1),
-            BackgroundColor3 = Theme.Well, BorderSizePixel = 0, Visible = false, ZIndex = 55,
-        }, button)
-        Theme.paintTab(button, selected)
-        return button
-    end
-    gateTab("Login", 1, true)
-    local recoverTab = gateTab("Recover", 2, false)
+    Theme.border(box, Theme.Border)
     mk("Frame", {
-        Name = "PanelTop", Position = UDim2.fromOffset(10, 51), Size = UDim2.new(1, -20, 0, 1),
-        BackgroundColor3 = Theme.Section, BorderSizePixel = 0, ZIndex = 54,
-    }, body)
+        Name = "Top", Size = UDim2.new(1, 0, 0, 1), BackgroundColor3 = Theme.Section, BorderSizePixel = 0, ZIndex = 55,
+    }, box)
     mk("Frame", {
-        Name = "PanelShade", Position = UDim2.fromOffset(10, 52), Size = UDim2.new(1, -20, 0, 1),
-        BackgroundColor3 = Theme.SectionShade, BorderSizePixel = 0, ZIndex = 54,
-    }, body)
-
+        Name = "TopShade", Position = UDim2.fromOffset(0, 1), Size = UDim2.new(1, 0, 0, 1),
+        BackgroundColor3 = Theme.SectionShade, BorderSizePixel = 0, ZIndex = 55,
+    }, box)
+    styled(mk("TextLabel", {
+        Name = "Title", Position = UDim2.fromOffset(8, 4), Size = UDim2.new(1, -16, 0, 18),
+        BackgroundTransparency = 1, Text = "Credentials", TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 55,
+    }, box), 15, Theme.Text)
     local content = mk("Frame", {
-        Name = "Content", Position = UDim2.fromOffset(10, 52), Size = UDim2.new(1, -20, 0, 0),
-        AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, ZIndex = 53,
-    }, body)
-    mk("UIPadding", {
-        PaddingTop = UDim.new(0, 10), PaddingBottom = UDim.new(0, 8),
-        PaddingLeft = UDim.new(0, 4), PaddingRight = UDim.new(0, 4),
-    }, content)
+        Name = "Content", Position = UDim2.fromOffset(8, 26), Size = UDim2.new(1, -16, 0, 0),
+        AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, ZIndex = 54,
+    }, box)
     local contentLayout = mk("UIListLayout", {
-        SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 5),
+        SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 4),
     }, content)
     local function place(object)
         gate.order += 1
@@ -2248,133 +2223,73 @@ do
     end
     local function gap(height)
         return place(mk("Frame", {
-            Name = "Gap", Size = UDim2.new(1, 0, 0, height), BackgroundTransparency = 1, ZIndex = 53,
+            Name = "Gap", Size = UDim2.new(1, 0, 0, height), BackgroundTransparency = 1, ZIndex = 54,
         }, content))
     end
-    local function section(text)
-        local holder = place(mk("Frame", {
-            Name = "Section", Size = UDim2.new(1, 0, 0, 26), BackgroundTransparency = 1, ZIndex = 53,
-        }, content))
-        mk("Frame", {
-            Name = "Split", Position = UDim2.fromOffset(0, 4), Size = UDim2.new(1, 0, 0, 1),
-            BackgroundColor3 = Theme.Section, BorderSizePixel = 0, ZIndex = 54,
-        }, holder)
-        mk("Frame", {
-            Name = "Shade", Position = UDim2.fromOffset(0, 5), Size = UDim2.new(1, 0, 0, 1),
-            BackgroundColor3 = Theme.SectionShade, BorderSizePixel = 0, ZIndex = 54,
-        }, holder)
-        styled(mk("TextLabel", {
-            Name = "Title", AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 0, 1, 0),
-            Size = UDim2.new(1, 0, 0, 18), BackgroundTransparency = 1, Text = text,
-            TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 54,
-        }, holder), 15, Theme.Text)
-    end
-
-    styled(place(mk("TextLabel", {
-        Name = "Heading", Size = UDim2.new(1, 0, 0, 22), BackgroundTransparency = 1, Text = "Logic Panel",
-        TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 54,
-    }, content)), 20, Theme.Text)
-    local signUpButton = styled(place(mk("TextButton", {
-        Name = "Caption", Size = UDim2.new(1, 0, 0, 16), BackgroundTransparency = 1, AutoButtonColor = false,
-        RichText = true, Text = 'New to the panel? <font color="#d2d2d2"><u>Sign up</u></font>',
-        TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 54,
-    }, content)), 14, Theme.Sub)
-
-    local message = styled(place(mk("TextLabel", {
-        Name = "Message", Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
-        BackgroundColor3 = WEB.status.error[1], BorderSizePixel = 0, Text = "", TextWrapped = true,
-        TextXAlignment = Enum.TextXAlignment.Left, Visible = false, ZIndex = 54,
-    }, content)), 14, WEB.status.error[3])
-    local messageStroke = Theme.border(message, WEB.status.error[2], 1)
-    mk("UIPadding", {
-        PaddingTop = UDim.new(0, 6), PaddingBottom = UDim.new(0, 6),
-        PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8),
-    }, message)
-    local messageGap = gap(0)
-    messageGap.Visible = false
-
-    section("Account")
     local function webField(name, placeholder, secret)
         styled(place(mk("TextLabel", {
             Name = name .. "Label", Size = UDim2.new(1, 0, 0, 16), BackgroundTransparency = 1, Text = name,
-            TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 54,
-        }, content)), 14, Theme.Sub)
+            TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 55,
+        }, content)), 15, Theme.Text)
         local holder = place(mk("Frame", {
-            Name = name, Size = UDim2.new(1, 0, 0, 24), BackgroundColor3 = WEB.input, BorderSizePixel = 0, ZIndex = 54,
+            Name = name, Size = UDim2.new(1, 0, 0, 22), BackgroundColor3 = WEB.input, BorderSizePixel = 0, ZIndex = 55,
         }, content))
         mk("UICorner", { CornerRadius = Theme.Corner }, holder)
         local stroke = Theme.border(holder, WEB.inputBorder, 1)
-        local box = styled(mk("TextBox", {
+        local input = styled(mk("TextBox", {
             Name = "Input", Position = UDim2.fromOffset(6, 0), Size = UDim2.new(1, -12, 1, 0),
             BackgroundTransparency = 1, BorderSizePixel = 0, ClearTextOnFocus = false, Text = "",
             PlaceholderText = placeholder, PlaceholderColor3 = Theme.KeyEmpty, TextXAlignment = Enum.TextXAlignment.Left,
-            TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 56,
+            TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 57,
         }, holder), 15, Theme.Text)
         if secret then
-            box.TextTransparency = 1
-            box.PlaceholderText = ""
+            input.TextTransparency = 1
+            input.PlaceholderText = ""
             local mask = styled(mk("TextLabel", {
-                Name = "Mask", Position = box.Position, Size = box.Size, BackgroundTransparency = 1, Text = placeholder,
-                TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 55,
-            }, holder), 15, Theme.KeyEmpty)
-            box:GetPropertyChangedSignal("Text"):Connect(function()
-                local count = utf8.len(box.Text) or #box.Text
-                mask.Text = count == 0 and placeholder or string.rep("•", math.min(count, 48))
-                mask.TextColor3 = count == 0 and Theme.KeyEmpty or Theme.Text
+                Name = "Mask", Position = input.Position, Size = input.Size, BackgroundTransparency = 1, Text = "",
+                TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 56,
+            }, holder), 15, Theme.Text)
+            input:GetPropertyChangedSignal("Text"):Connect(function()
+                local count = utf8.len(input.Text) or #input.Text
+                mask.Text = string.rep("*", math.min(count, 48))
             end)
         end
-        box.Focused:Connect(function() stroke.Color = WEB.focus end)
-        box.FocusLost:Connect(function() stroke.Color = WEB.inputBorder end)
-        return box
+        input.Focused:Connect(function() stroke.Color = WEB.focus end)
+        input.FocusLost:Connect(function() stroke.Color = WEB.inputBorder end)
+        holder.MouseEnter:Connect(function() if not input:IsFocused() then stroke.Color = Theme.Hover end end)
+        holder.MouseLeave:Connect(function() if not input:IsFocused() then stroke.Color = WEB.inputBorder end end)
+        return input
     end
-    local usernameBox = webField("Username", "Username", false)
-    local passwordBox = webField("Password", "Password", true)
-    gap(1)
-
-    local rememberRow = place(mk("TextButton", {
-        Name = "Remember", Size = UDim2.new(1, 0, 0, 18), BackgroundTransparency = 1, AutoButtonColor = false,
-        Text = "", ZIndex = 54,
-    }, content))
-    local rememberBox = mk("Frame", {
-        Position = UDim2.fromOffset(0, 3), Size = UDim2.fromOffset(12, 12), BorderSizePixel = 0, ZIndex = 55,
-    }, rememberRow)
-    local rememberFill = mk("Frame", {
-        Position = UDim2.fromOffset(1, 1), Size = UDim2.fromOffset(10, 10), BorderSizePixel = 0, ZIndex = 56,
-    }, rememberBox)
-    styled(mk("TextLabel", {
-        Position = UDim2.fromOffset(20, 0), Size = UDim2.new(1, -20, 1, 0), BackgroundTransparency = 1,
-        Text = "Remember me on this device", TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 55,
-    }, rememberRow), 15, Theme.Text)
-    local function paintRemember()
-        Theme.paintCheck(rememberBox, rememberFill, gate.rememberMe)
+    local usernameBox = webField("Username", "", false)
+    local passwordBox = webField("Password", "", true)
+    gap(4)
+    local message = styled(place(mk("TextLabel", {
+        Name = "Message", Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
+        BackgroundColor3 = WEB.status.error[1], BorderSizePixel = 0, Text = "", TextWrapped = true,
+        TextXAlignment = Enum.TextXAlignment.Left, Visible = false, ZIndex = 55,
+    }, content)), 14, WEB.status.error[3])
+    local messageStroke = Theme.border(message, WEB.status.error[2], 1)
+    mk("UIPadding", {
+        PaddingTop = UDim.new(0, 4), PaddingBottom = UDim.new(0, 4),
+        PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 6),
+    }, message)
+    local messageGap = gap(2)
+    messageGap.Visible = false
+    gap(14)
+    local function loaderButton(name, text)
+        local b = styled(place(mk("TextButton", {
+            Name = name, Size = UDim2.new(1, 0, 0, 22), BackgroundColor3 = Theme.Elem, BorderSizePixel = 0,
+            AutoButtonColor = false, Selectable = false, Text = text, ZIndex = 55,
+        }, content)), 15, Theme.Text)
+        mk("UICorner", { CornerRadius = Theme.Corner }, b)
+        local stroke = Theme.border(b, Theme.Border, 1)
+        b.MouseEnter:Connect(function() stroke.Color = Theme.Hover end)
+        b.MouseLeave:Connect(function() stroke.Color = Theme.Border end)
+        return b, stroke
     end
-    gap(2)
-
-    local authButton = styled(place(mk("TextButton", {
-        Name = "LogIn", Size = UDim2.new(1, 0, 0, 26), BackgroundColor3 = WEB.button, BorderSizePixel = 0,
-        AutoButtonColor = false, Text = "Log in to Logic Panel", ZIndex = 54,
-    }, content)), 15, Color3.new(1, 1, 1))
-    mk("UICorner", { CornerRadius = Theme.Corner }, authButton)
-    Theme.border(authButton, Theme.Border)
-    authButton.MouseEnter:Connect(function()
-        if not authBusy and not authPermanent then authButton.BackgroundColor3 = WEB.buttonHover end
-    end)
-    authButton.MouseLeave:Connect(function()
-        if not authBusy and not authPermanent then authButton.BackgroundColor3 = WEB.button end
-    end)
-    local helpButton = styled(place(mk("TextButton", {
-        Name = "Help", Size = UDim2.new(1, 0, 0, 32), BackgroundTransparency = 1, AutoButtonColor = false,
-        RichText = true, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left,
-        Text = 'Need a license? <font color="#d2d2d2"><u>Create an account</u></font> and redeem it in your dashboard.',
-        ZIndex = 54,
-    }, content)), 14, Theme.Sub)
-    section("Session")
-    local destroyButton = styled(place(mk("TextButton", {
-        Name = "Destroy", Size = UDim2.new(1, 0, 0, 22), BackgroundColor3 = Theme.Elem, BorderSizePixel = 0,
-        AutoButtonColor = false, Text = "Destroy Logic", ZIndex = 54,
-    }, content)), 15, Theme.Text)
-    mk("UICorner", { CornerRadius = Theme.Corner }, destroyButton)
-    local destroyStroke = Theme.border(destroyButton, Theme.Border, 1)
+    local authButton = loaderButton("LogIn", "Login")
+    local linkButton = loaderButton("Website", "Copy Website Link")
+    local destroyButton, destroyStroke = loaderButton("Exit", "Exit")
     destroyButton.MouseEnter:Connect(function()
         destroyStroke.Color = Theme.Off
         destroyButton.TextColor3 = WEB.status.error[3]
@@ -2383,8 +2298,14 @@ do
         destroyStroke.Color = Theme.Border
         destroyButton.TextColor3 = Theme.Text
     end)
+    authButton.MouseEnter:Connect(function()
+        if not authBusy and not authPermanent then authButton.BackgroundColor3 = WEB.buttonHover end
+    end)
+    authButton.MouseLeave:Connect(function()
+        if not authBusy and not authPermanent then authButton.BackgroundColor3 = WEB.button end
+    end)
     local function fitWindow()
-        window.Size = UDim2.fromOffset(340, math.ceil(contentLayout.AbsoluteContentSize.Y) + 92)
+        window.Size = UDim2.fromOffset(280, math.ceil(contentLayout.AbsoluteContentSize.Y) + 26 + 10 + 37 + 14 + 4)
     end
     contentLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(fitWindow)
     fitWindow()
@@ -2414,7 +2335,7 @@ do
         local enabled = not value and not authPermanent
         authButton.Active = enabled
         authButton.BackgroundColor3 = enabled and WEB.button or WEB.buttonBusy
-        authButton.Text = label or (value and "Signing in..." or "Log in to Logic Panel")
+        authButton.Text = label or (value and "Signing in..." or "Login")
         usernameBox.TextEditable = enabled
         passwordBox.TextEditable = enabled
     end
@@ -2502,26 +2423,12 @@ do
 
     local function copyLink(url, what)
         if type(setclipboard) == "function" and pcall(setclipboard, url) then
-            setAuthStatus(what .. " link copied. Open it in your browser.", "info")
+            setAuthStatus(what .. " link copied. Open it in your browser to log in, register or recover your account.", "info")
         else
             setAuthStatus("Open " .. url .. " in your browser.", "info")
         end
     end
-    signUpButton.MouseButton1Click:Connect(function() copyLink(REGISTER_URL, "Sign-up") end)
-    helpButton.MouseButton1Click:Connect(function() copyLink(REGISTER_URL, "Sign-up") end)
-    recoverTab.MouseButton1Click:Connect(function() copyLink(RECOVER_URL, "Password recovery") end)
-    rememberRow.MouseButton1Click:Connect(function()
-        if authBusy then return end
-        gate.rememberMe = not gate.rememberMe
-        paintRemember()
-        if not gate.rememberMe then
-            gate.saved = nil
-            clearSavedLogin()
-            setAuthStatus("This device will not remember your login.", "info")
-        else
-            setAuthStatus(nil)
-        end
-    end)
+    linkButton.MouseButton1Click:Connect(function() copyLink(DASHBOARD_URL, "Website") end)
 
     local function beginAuthorizedSession(token, data)
         if gate.destroyed or not Screen.Parent then
@@ -2757,7 +2664,6 @@ do
 
     gate.saved = readSavedLogin()
     if gate.saved then usernameBox.Text = gate.saved.username end
-    paintRemember()
     if type(requestFunction) == "function" and gate.saved and gate.saved.remember then
         gate.hidden = true
         task.delay(6, function()
