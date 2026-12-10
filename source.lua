@@ -17975,14 +17975,14 @@ do
 	end, p)
 
 	local auto = {
-		folder = "Logic/GameConfigs",
 		settingsPath = "Logic/AutoConfig.json",
 		enabled = true,
 		gameId = (game.GameId ~= 0 and game.GameId) or game.PlaceId,
-		name = "Place " .. tostring(game.PlaceId),
+		name = nil,
+		profile = nil,
+		dirty = false,
 		state = "Not saved yet",
 	}
-	auto.path = auto.folder .. "/" .. tostring(auto.gameId) .. ".json"
 	local function autoReadSettings()
 		if type(readfile) ~= "function" then return end
 		local ok, raw = pcall(readfile, auto.settingsPath)
@@ -17995,33 +17995,51 @@ do
 		pcall(makefolder, "Logic")
 		pcall(writefile, auto.settingsPath, http:JSONEncode({ enabled = auto.enabled }))
 	end
-	local function autoExists()
-		if type(isfile) == "function" then
-			local ok, yes = pcall(isfile, auto.path)
-			if ok then return yes == true end
-		end
-		local ok, raw = pcall(readfile, auto.path)
-		return ok and type(raw) == "string" and raw ~= ""
+	local function autoGameOf(name)
+		local ok, raw = pcall(readfile, path(name))
+		if not ok or type(raw) ~= "string" then return nil end
+		local okJson, data = pcall(function() return http:JSONDecode(raw) end)
+		if okJson and type(data) == "table" and type(data.game) == "table" then return data.game.gameId end
+		return nil
 	end
-	local function autoSave(manual)
-		if not ensure() then return false end
-		pcall(makefolder, auto.folder)
+	local function autoFind()
+		if auto.profile and table.find(state.files, auto.profile) and autoGameOf(auto.profile) == auto.gameId then
+			return auto.profile
+		end
+		auto.profile = nil
+		for _, name in ipairs(state.files) do
+			if autoGameOf(name) == auto.gameId then
+				auto.profile = name
+				return name
+			end
+		end
+		return nil
+	end
+	local function autoSave(reason)
+		if type(writefile) ~= "function" or not ready() then return false end
 		local raw = profileJson(true)
 		if not raw then return false end
 		local ok, data = pcall(function() return http:JSONDecode(raw) end)
 		if not ok or type(data) ~= "table" then return false end
-		data.game = { gameId = auto.gameId, placeId = game.PlaceId, name = auto.name }
+		data.game = { gameId = auto.gameId, placeId = game.PlaceId, name = auto.name or ("Place " .. tostring(game.PlaceId)) }
 		local encoded, final = pcall(function() return http:JSONEncode(data) end)
 		if not encoded then return false end
-		local written = pcall(writefile, auto.path, final)
-		if written then
-			auto.state = "Saved " .. os.date("%H:%M:%S")
-			if manual then report("Game config saved: " .. auto.name) end
-		else
-			report("Could not save the game config.", true)
+		local name = autoFind()
+		local created = name == nil
+		if created then name = uniqueName("Auto_" .. (auto.name or ("Place_" .. tostring(game.PlaceId)))) end
+		if not pcall(writefile, path(name), final) then return false end
+		auto.profile = name
+		auto.dirty = false
+		auto.state = (created and "Created " or "Updated ") .. name .. " at " .. os.date("%H:%M:%S")
+		if created then
+			refreshFiles()
+			placeAfter(name, nil)
+			report("Game config created: " .. name)
+		elseif reason ~= "exit" then
+			report("Game config updated: " .. name)
 		end
 		UIDirty = true
-		return written
+		return true
 	end
 	local function autoSnapshot()
 		local snap = {}
@@ -18039,19 +18057,8 @@ do
 		end
 		return false
 	end
-	local function autoLoad(manual)
-		if type(readfile) ~= "function" then return false end
-		local ok, raw = pcall(readfile, auto.path)
-		if not ok or type(raw) ~= "string" or raw == "" then
-			if manual then report("No game config saved for " .. auto.name .. " yet.", true) end
-			return false
-		end
-		loadProfile(nil, raw, true)
-		auto.state = manual and "Loaded" or "Loaded automatically"
-		report((manual and "Game config loaded: " or "Auto-loaded game config: ") .. auto.name)
-		autoSnapshot()
-		UIDirty = true
-		return true
+	local function autoExit()
+		if auto.enabled and auto.dirty then autoSave("exit") end
 	end
 	autoReadSettings()
 	task.spawn(function()
@@ -18061,9 +18068,25 @@ do
 			UIDirty = true
 		end
 	end)
+	pcall(function()
+		LocalPlayer.OnTeleport:Connect(function(teleportState)
+			if teleportState == Enum.TeleportState.Started then autoExit() end
+		end)
+	end)
+	pcall(function()
+		Players.PlayerRemoving:Connect(function(player)
+			if player == LocalPlayer then autoExit() end
+		end)
+	end)
+	pcall(function()
+		game:GetService("GuiService").ErrorMessageChanged:Connect(function(message)
+			if message ~= "" then autoExit() end
+		end)
+	end)
+	Screen.Destroying:Connect(autoExit)
 
 	p = Theme.groupBox(root, root, "Game Config")
-	Theme.note(p, "Saves your settings for this experience by itself the first time you change something here, and loads them again every time you join it.", Theme.Sub)
+	Theme.note(p, "The first time you change a setting in an experience, a config for it is created in Saved Profiles. Your later changes are written to it when you leave, and it loads by itself the next time you join.", Theme.Sub)
 	local autoRow = Instance.new("TextButton")
 	autoRow.Size = UDim2.new(1, 0, 0, 18); autoRow.BackgroundTransparency = 1
 	autoRow.BorderSizePixel = 0; autoRow.Text = ""; autoRow.AutoButtonColor = false
@@ -18082,8 +18105,9 @@ do
 	local stateLine = Theme.note(p, "", Theme.Sub)
 	register(function()
 		Theme.paintCheck(autoBox, autoFill, auto.enabled)
-		gameLine.Text = auto.name .. "   (ID " .. tostring(auto.gameId) .. ")"
-		stateLine.Text = (auto.enabled and "" or "Auto save and load are off. ") .. auto.state
+		gameLine.Text = (auto.name or ("Place " .. tostring(game.PlaceId))) .. "   (ID " .. tostring(auto.gameId) .. ")"
+		local pendingText = auto.dirty and "  -  unsaved changes, saved when you leave" or ""
+		stateLine.Text = (auto.enabled and "" or "Auto Game Config is off. ") .. auto.state .. pendingText
 	end, p)
 	autoRow.MouseButton1Click:Connect(function()
 		auto.enabled = not auto.enabled
@@ -18092,57 +18116,41 @@ do
 		report(auto.enabled and "Auto Game Config is on." or "Auto Game Config is off.")
 		UIDirty = true
 	end)
-	local gameRow = Instance.new("Frame")
-	gameRow.Size = UDim2.new(1, 0, 0, 24); gameRow.BackgroundTransparency = 1
-	gameRow.LayoutOrder = nextOrder(p); gameRow.Parent = p.frame
-	local gameButtons = {
-		action("Save Now", Theme.Accent, function() autoSave(true) end),
-		action("Load", Theme.Elem, function() autoLoad(true) end),
-		action("Save As Profile", Theme.Elem, function()
-			local raw = profileJson(true)
-			if raw and ensure() then
-				local name = uniqueName(auto.name)
-				if write(name, raw) then report("Saved as profile: " .. name) end
-			end
-		end),
-		action("Delete", Theme.Elem, function()
-			if type(delfile) == "function" and autoExists() and pcall(delfile, auto.path) then
-				auto.state = "Not saved yet"
-				report("Game config deleted for " .. auto.name)
-			else
-				report("No game config to delete.", true)
-			end
-			UIDirty = true
-		end),
-	}
-	for i, btn in ipairs(gameButtons) do
-		btn.Size = UDim2.new(0.25, -3, 1, 0)
-		btn.Position = UDim2.new((i - 1) * 0.25, i - 1, 0, 0)
-		btn.Parent = gameRow
-	end
 
 	task.defer(function()
-		if auto.enabled and autoExists() then
-			autoLoad(false)
-		else
-			if autoExists() then auto.state = "Saved earlier" end
+		local found = autoFind()
+		if found then
+			auto.state = "Linked to " .. found
+			if auto.enabled then
+				loadProfile(found, nil, true)
+				state.selected = found
+				state.picked = { [found] = true }
+				syncSelectors()
+				auto.state = "Loaded " .. found .. " automatically"
+				report("Auto-loaded game config: " .. found)
+			end
 		end
+		UIDirty = true
 		task.wait(3)
 		autoSnapshot()
-		local pendingSince
+		local lastSafety = clock()
 		while Screen.Parent do
 			task.wait(1)
 			if auto.enabled and auto.snapshot then
 				if autoChanged() then
-					pendingSince = pendingSince or clock()
 					autoSnapshot()
+					if not autoFind() then
+						while not auto.name and clock() - lastSafety < 5 do task.wait(0.25) end
+						autoSave("create")
+					else
+						if not auto.dirty then UIDirty = true end
+						auto.dirty = true
+					end
+					lastSafety = clock()
+				elseif auto.dirty and clock() - lastSafety > 60 then
+					autoSave("exit")
+					lastSafety = clock()
 				end
-				if pendingSince and clock() - pendingSince >= 1.5 then
-					pendingSince = nil
-					autoSave(false)
-				end
-			else
-				pendingSince = nil
 			end
 		end
 	end)
