@@ -15863,7 +15863,8 @@ do
 	local p = newPage(SET, "Profiles Manage")
 	local http = game:GetService("HttpService")
 	local folder = "Logic/Configs"
-	local state = { files = {}, selected = nil, tabs = {}, rows = {}, mouse = {}, modes = {}, activation = {}, selectors = {}, statuses = {}, groups = {}, statusText = "Folder: " .. folder, statusError = false }
+	local orderPath = "Logic/ConfigOrder.json"
+	local state = { files = {}, selected = nil, tabs = {}, rows = {}, mouse = {}, modes = {}, activation = {}, selectors = {}, lists = {}, statuses = {}, groups = {}, statusText = "Folder: " .. folder, statusError = false }
 	local order = { "Aim", "Visuals", "Misc", "Settings" }
 	local function encode(v)
 		local t = typeof(v)
@@ -15990,6 +15991,7 @@ do
 		for _, selector in ipairs(state.selectors) do
 			selector.Text = state.selected or (#state.files > 0 and "Select a config..." or "No saved configs")
 		end
+		for _, render in ipairs(state.lists) do render() end
 	end
 	local function profileSelector()
 		label("Selected profile")
@@ -16014,6 +16016,18 @@ do
 	local function ensure()
 		local ok, err = ready(); if not ok then report(err, true) end; return ok
 	end
+	local function readOrder()
+		if type(readfile) ~= "function" then return end
+		local ok, raw = pcall(readfile, orderPath)
+		if not ok or type(raw) ~= "string" then return end
+		local okJson, data = pcall(function() return http:JSONDecode(raw) end)
+		if okJson and type(data) == "table" then return data end
+	end
+	local function saveOrder()
+		if type(writefile) ~= "function" then return end
+		local ok, raw = pcall(function() return http:JSONEncode(state.files) end)
+		if ok then pcall(writefile, orderPath, raw) end
+	end
 	local function refreshFiles()
 		if not ensure() then return end
 		local ok, files = pcall(listfiles, folder)
@@ -16023,7 +16037,19 @@ do
 			local name = tostring(raw):gsub("\\", "/"):match("([^/]+)%.json$")
 			if name and sanitize(name) == name and not seen[name] then seen[name] = true; table.insert(names, name) end
 		end
-		table.sort(names); state.files = names
+		table.sort(names)
+		local saved = readOrder()
+		if saved then
+			local rank = {}
+			for i, n in ipairs(saved) do if type(n) == "string" and rank[n] == nil then rank[n] = i end end
+			table.sort(names, function(x, y)
+				local rx, ry = rank[x], rank[y]
+				if rx and ry then return rx < ry end
+				if rx or ry then return rx ~= nil end
+				return x < y
+			end)
+		end
+		state.files = names
 		if state.selected and not table.find(names, state.selected) then state.selected = nil end
 		syncSelectors()
 	end
@@ -16067,12 +16093,256 @@ do
 		if not ok or type(data) ~= "table" or (data.format ~= "LogicConfig" and data.format ~= "HydrogenConfig") or type(data.values) ~= "table" then report("Invalid Logic JSON profile.", true); return end
 		return data
 	end
+	local function deleteProfile(name)
+		if not name or not ensure() then report("Select a config first.", true); return end
+		local ok, err = pcall(delfile, path(name))
+		if ok then
+			if state.selected == name then state.selected = nil end
+			refreshFiles(); saveOrder(); report("Deleted: " .. name)
+		else
+			report(tostring(err), true)
+		end
+	end
+	local function updateProfile(name)
+		if not name or not ensure() then report("Select a config first.", true); return end
+		local raw = profileJson(); if raw and write(name, raw) then report("Updated: " .. name) end
+	end
+	local function renameProfile(old, text)
+		if not old or not ensure() then report("Select a config first.", true); return end
+		local okRead, raw = pcall(readfile, path(old))
+		if not okRead then report("Read failed: " .. tostring(raw), true); return end
+		local name = sanitize(text)
+		if name == old then return end
+		if name == "" or exists(name) then report("Use a new valid name.", true); return end
+		local index = table.find(state.files, old)
+		if index then state.files[index] = name; saveOrder() end
+		if write(name, raw) then
+			local ok, err = pcall(delfile, path(old)); refreshFiles()
+			report(ok and ("Renamed: " .. name) or ("New copy saved; old file not deleted: " .. tostring(err)), not ok)
+		end
+	end
+	local function profileList()
+		label("Click to select. Right-click for options. Hold and drag to reorder.")
+		local list = Instance.new("ScrollingFrame")
+		list.Name = "ProfileList"
+		list.Size = UDim2.new(1, 0, 0, 168)
+		list.BackgroundColor3 = Theme.Well
+		list.BorderSizePixel = 0
+		list.ScrollBarThickness = 3
+		list.ScrollBarImageColor3 = Theme.Accent
+		list.ScrollingDirection = Enum.ScrollingDirection.Y
+		list.CanvasSize = UDim2.new()
+		list.AutomaticCanvasSize = Enum.AutomaticSize.Y
+		list.LayoutOrder = nextOrder(p); list.Parent = p.frame
+		Theme.border(list, Theme.WellLine)
+		local layout = Instance.new("UIListLayout")
+		layout.SortOrder = Enum.SortOrder.LayoutOrder; layout.Padding = UDim.new(0, 2); layout.Parent = list
+		local pad = Instance.new("UIPadding")
+		pad.PaddingTop = UDim.new(0, 3); pad.PaddingBottom = UDim.new(0, 3)
+		pad.PaddingLeft = UDim.new(0, 3); pad.PaddingRight = UDim.new(0, 6); pad.Parent = list
+		local empty = Instance.new("TextLabel")
+		empty.Size = UDim2.new(1, 0, 0, 20); empty.BackgroundTransparency = 1
+		empty.Text = "No saved configs"; Theme.label(empty, 14, Theme.Sub)
+		empty.LayoutOrder = 0; empty.Parent = list
+		local rows, drag, menu = {}, nil, nil
+		local render
+		local function closeMenu()
+			if menu then menu:Destroy(); menu = nil end
+		end
+		local function startRename(i)
+			local name, r = state.files[i], rows[i]
+			if not (name and r) then return end
+			local box = Instance.new("TextBox")
+			box.Size = UDim2.fromScale(1, 1)
+			box.BackgroundColor3 = Theme.Elem; box.BorderSizePixel = 0
+			box.ClearTextOnFocus = false; box.Text = name; box.PlaceholderText = "New name"
+			box.PlaceholderColor3 = Theme.Sub; box.TextXAlignment = Enum.TextXAlignment.Left
+			Theme.label(box, 14); Theme.border(box, Theme.Accent)
+			box.ZIndex = 3
+			local boxPad = Instance.new("UIPadding"); boxPad.PaddingLeft = UDim.new(0, 6); boxPad.Parent = box
+			box.Parent = r.button
+			box:CaptureFocus()
+			box.FocusLost:Connect(function(enter)
+				local text = box.Text
+				box:Destroy()
+				if enter then renameProfile(name, text) end
+			end)
+		end
+		local function openMenu(i)
+			closeMenu()
+			local name = state.files[i]
+			if not name then return end
+			local m = UserInputService:GetMouseLocation()
+			local blocker = Instance.new("TextButton")
+			blocker.Name = "ProfileMenu"
+			blocker.Size = UDim2.fromScale(1, 1)
+			blocker.BackgroundTransparency = 1; blocker.BorderSizePixel = 0
+			blocker.Text = ""; blocker.AutoButtonColor = false; blocker.Selectable = false
+			blocker.ZIndex = 150
+			blocker.Parent = Screen
+			blocker.MouseButton1Click:Connect(closeMenu)
+			blocker.MouseButton2Click:Connect(closeMenu)
+			menu = blocker
+			local box = Instance.new("TextButton")
+			box.Position = UDim2.fromOffset(m.X + 2, m.Y + 2)
+			box.Size = UDim2.fromOffset(140, 0); box.AutomaticSize = Enum.AutomaticSize.Y
+			box.BackgroundColor3 = Theme.Body; box.BorderSizePixel = 0
+			box.Text = ""; box.AutoButtonColor = false; box.Selectable = false
+			box.ZIndex = 151
+			box.Parent = blocker
+			Instance.new("UICorner", box).CornerRadius = Theme.Corner
+			Theme.border(box, Theme.Window)
+			for n, color in ipairs({ Theme.Section, Theme.SectionShade }) do
+				local line = Instance.new("Frame")
+				line.Position = UDim2.fromOffset(0, n - 1); line.Size = UDim2.new(1, 0, 0, 1)
+				line.BackgroundColor3 = color; line.BorderSizePixel = 0; line.ZIndex = 153; line.Parent = box
+			end
+			local boxLayout = Instance.new("UIListLayout")
+			boxLayout.SortOrder = Enum.SortOrder.LayoutOrder; boxLayout.Padding = UDim.new(0, 3); boxLayout.Parent = box
+			local boxPad = Instance.new("UIPadding")
+			boxPad.PaddingTop = UDim.new(0, 5); boxPad.PaddingBottom = UDim.new(0, 5)
+			boxPad.PaddingLeft = UDim.new(0, 5); boxPad.PaddingRight = UDim.new(0, 5); boxPad.Parent = box
+			local title = Instance.new("TextLabel")
+			title.Size = UDim2.new(1, 0, 0, 16); title.BackgroundTransparency = 1
+			title.Text = name; title.TextXAlignment = Enum.TextXAlignment.Left
+			title.TextTruncate = Enum.TextTruncate.AtEnd
+			Theme.label(title, 13, Theme.Sub); title.ZIndex = 152; title.LayoutOrder = 0; title.Parent = box
+			local confirm = false
+			for order, spec in ipairs({
+				{ "Select", function()
+					closeMenu(); state.selected = name; syncSelectors(); report("Selected: " .. name)
+				end },
+				{ "Rename", function()
+					closeMenu(); startRename(i)
+				end },
+				{ "Delete", function(item)
+					if not confirm then
+						confirm = true; item.Text = "Confirm Delete"; item.BackgroundColor3 = Theme.Off
+						return
+					end
+					closeMenu(); deleteProfile(name)
+				end },
+				{ "Update", function()
+					closeMenu(); updateProfile(name)
+				end },
+			}) do
+				local item = Instance.new("TextButton")
+				item.Size = UDim2.new(1, 0, 0, 20)
+				item.BackgroundColor3 = Theme.Elem; item.BorderSizePixel = 0
+				item.AutoButtonColor = false; item.Selectable = false
+				item.Text = spec[1]; item.TextXAlignment = Enum.TextXAlignment.Left
+				Theme.label(item, 14, Theme.Text)
+				item.ZIndex = 152; item.LayoutOrder = order; item.Parent = box
+				Instance.new("UICorner", item).CornerRadius = Theme.Corner
+				local itemPad = Instance.new("UIPadding"); itemPad.PaddingLeft = UDim.new(0, 6); itemPad.Parent = item
+				local stroke = Theme.border(item, Theme.Border)
+				item.MouseEnter:Connect(function() stroke.Color = Theme.Hover end)
+				item.MouseLeave:Connect(function() stroke.Color = Theme.Border end)
+				item.MouseButton1Click:Connect(function() spec[2](item) end)
+			end
+			task.defer(function()
+				if menu ~= blocker or not box.Parent then return end
+				local view = Screen.AbsoluteSize
+				local x = math.min(m.X + 2, view.X - box.AbsoluteSize.X - 4)
+				local y = math.min(m.Y + 2, view.Y - box.AbsoluteSize.Y - 4)
+				box.Position = UDim2.fromOffset(math.max(x, 4), math.max(y, 4))
+			end)
+		end
+		local function makeRow(i)
+			local button = Instance.new("TextButton")
+			button.Name = "Profile"
+			button.Size = UDim2.new(1, 0, 0, 20)
+			button.BackgroundColor3 = Theme.Elem; button.BorderSizePixel = 0
+			button.Text = ""; button.AutoButtonColor = false; button.Selectable = false
+			button.LayoutOrder = i; button.Parent = list
+			Instance.new("UICorner", button).CornerRadius = Theme.Corner
+			local stroke = Theme.border(button, Theme.Border)
+			local bar = Instance.new("Frame")
+			bar.Size = UDim2.new(0, 2, 1, 0); bar.BackgroundColor3 = Theme.Accent
+			bar.BorderSizePixel = 0; bar.Parent = button
+			local text = Instance.new("TextLabel")
+			text.Position = UDim2.fromOffset(8, 0); text.Size = UDim2.new(1, -12, 1, 0)
+			text.BackgroundTransparency = 1; text.TextXAlignment = Enum.TextXAlignment.Left
+			text.TextTruncate = Enum.TextTruncate.AtEnd
+			Theme.label(text, 14); text.Parent = button
+			local r = { button = button, stroke = stroke, bar = bar, text = text, hover = false }
+			rows[i] = r
+			button.MouseEnter:Connect(function() r.hover = true; render() end)
+			button.MouseLeave:Connect(function() r.hover = false; render() end)
+			button.MouseButton1Down:Connect(function()
+				closeMenu()
+				local name = state.files[i]
+				if not name then return end
+				local token = {}
+				drag = { name = name, active = false, moved = false, token = token }
+				task.delay(0.22, function()
+					if drag and drag.token == token then drag.active = true; render() end
+				end)
+			end)
+			button.MouseButton2Click:Connect(function() openMenu(i) end)
+			return r
+		end
+		render = function()
+			for i = 1, #state.files do
+				local r = rows[i] or makeRow(i)
+				local name = state.files[i]
+				local selected = state.selected == name
+				local dragging = drag ~= nil and drag.active and drag.name == name
+				r.button.Visible = true
+				r.text.Text = name
+				r.text.TextColor3 = (selected or dragging) and Theme.Text or Theme.Sub
+				r.bar.Visible = selected
+				r.button.BackgroundTransparency = (selected or dragging or r.hover) and 0 or 1
+				r.button.BackgroundColor3 = dragging and Theme.Border or Theme.Elem
+				r.stroke.Enabled = selected or dragging
+				r.stroke.Color = dragging and Theme.Accent or Theme.Border
+			end
+			for i = #state.files + 1, #rows do rows[i].button.Visible = false end
+			empty.Visible = #state.files == 0
+		end
+		bind(UserInputService.InputChanged, function(input)
+			if not (drag and drag.active) or input.UserInputType ~= Enum.UserInputType.MouseMovement then return end
+			local from = table.find(state.files, drag.name)
+			if not from then return end
+			local mouseY = UserInputService:GetMouseLocation().Y
+			local top, bottom = list.AbsolutePosition.Y, list.AbsolutePosition.Y + list.AbsoluteSize.Y
+			if mouseY < top + 10 then
+				list.CanvasPosition = Vector2.new(0, math.max(0, list.CanvasPosition.Y - 4))
+			elseif mouseY > bottom - 10 then
+				list.CanvasPosition = Vector2.new(0, list.CanvasPosition.Y + 4)
+			end
+			local to = 1
+			for j = 1, #state.files do
+				local r = rows[j]
+				if r and mouseY >= r.button.AbsolutePosition.Y then to = j end
+			end
+			if to ~= from then
+				table.remove(state.files, from)
+				table.insert(state.files, to, drag.name)
+				drag.moved = true
+				render()
+			end
+		end)
+		bind(UserInputService.InputEnded, function(input)
+			if input.UserInputType ~= Enum.UserInputType.MouseButton1 or not drag then return end
+			local d = drag
+			drag = nil
+			if d.active then
+				if d.moved then saveOrder(); report("Order saved.") end
+			elseif table.find(state.files, d.name) then
+				state.selected = d.name; syncSelectors(); report("Selected: " .. d.name)
+			end
+			render()
+		end)
+		table.insert(state.lists, render)
+		render()
+	end
 	Theme.settingsHeader(p, "Profile Manager", "Save your current settings or load a saved profile.")
 	statusCard()
 	local root = p
 	local left, right = Theme.groupColumns(root)
 	p = Theme.groupBox(root, left, "Saved Profiles")
-	profileSelector()
+	profileList()
 	local primaryRow = Instance.new("Frame")
 	primaryRow.Size = UDim2.new(1, 0, 0, 24); primaryRow.BackgroundTransparency = 1
 	primaryRow.LayoutOrder = nextOrder(p); primaryRow.Parent = p.frame
@@ -16114,20 +16384,13 @@ do
 		if #skipped > 0 then warn("[Logic Configs] Rejected: " .. table.concat(skipped, ", ")) end
 		report(("Loaded %d settings%s. 3D: %s / %s"):format(count, #skipped > 0 and ("; skipped " .. #skipped) or "", tostring(Config.A3DTrackKey.Name), Config.A3DMode), #skipped > 0)
 	end)
-	local updateButton = action("Update", Theme.Elem, function()
-		if not state.selected or not ensure() then report("Select a config first.", true); return end
-		local raw = profileJson(); local name = state.selected; if raw and write(name, raw) then report("Updated: " .. name) end
-	end)
+	local updateButton = action("Update", Theme.Elem, function() updateProfile(state.selected) end)
 	loadButton.Size = UDim2.new(0.5, -3, 1, 0); loadButton.Parent = primaryRow
 	updateButton.Size = UDim2.new(0.5, -3, 1, 0); updateButton.Position = UDim2.new(0.5, 3, 0, 0); updateButton.Parent = primaryRow
 	action("Refresh Profiles", Theme.Elem, refreshFiles)
 	p = Theme.groupBox(root, left, "Delete Profile")
 	label("Removes the selected profile file.")
-	action("Delete Profile", Theme.Off, function()
-		if not state.selected or not ensure() then report("Select a config first.", true); return end
-		local ok, err = pcall(delfile, path(state.selected))
-		if ok then state.selected = nil; refreshFiles(); report("Deleted config.") else report(tostring(err), true) end
-	end)
+	action("Delete Profile", Theme.Off, function() deleteProfile(state.selected) end)
 	p = Theme.groupBox(root, right, "Create New Profile")
 	local selectionButton = action("Included Tabs", Theme.Elem, function() selectTab(SET, "Profiles Included Tabs") end)
 	register(function()
@@ -16150,15 +16413,7 @@ do
 		if write(name, raw) then report("Duplicated: " .. name) end
 	end)
 	local rename = textbox("New name", "NewConfigName")
-	action("Rename Profile", Theme.Elem, function()
-		local old = state.selected; local raw = readSelected(); if not raw then return end
-		local name = sanitize(rename.Text)
-		if name == "" or exists(name) then report("Use a new valid name.", true); return end
-		if write(name, raw) then
-			local ok, err = pcall(delfile, path(old)); refreshFiles()
-			report(ok and ("Renamed: " .. name) or ("New copy saved; old file not deleted: " .. tostring(err)), not ok)
-		end
-	end)
+	action("Rename Profile", Theme.Elem, function() renameProfile(state.selected, rename.Text) end)
 
 	p = newPage(SET, "Profiles Import Export")
 	Theme.settingsHeader(p, "Import / Export", "Exchange profiles using JSON text. The selected profile is shared with Manage.")
