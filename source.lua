@@ -2567,12 +2567,46 @@ do
                 Auth.heartbeatRunning = false
             end)
         end
+        if not Auth.statusRunning then
+            Auth.statusRunning = true
+            task.spawn(function()
+                local messages = {
+                    banned = "Your Logic account was banned",
+                    closed = "Your Logic session was closed.",
+                    replaced = "Logic was started again on this device.",
+                    revoked = "Your Logic license was revoked.",
+                    expired = "Your Logic license has expired.",
+                    deleted = "Your Logic account was deleted.",
+                    ended = "Your Logic session ended.",
+                }
+                while Auth.authorized and not Auth.invalid and Screen.Parent do
+                    task.wait(3)
+                    if not Auth.authorized or Auth.invalid or not Screen.Parent then break end
+                    local data = authRequest("/api/v1/client/status", "POST", nil, Auth.token)
+                    local state = type(data) == "table" and data.state or nil
+                    if type(state) == "string" and state ~= "active" and messages[state] then
+                        local text = messages[state]
+                        if state == "banned" then
+                            text = text .. ((type(data.reason) == "string" and data.reason ~= "") and (": " .. data.reason .. ".") or ".")
+                        end
+                        Auth.invalidReason = text
+                        Auth.invalid = true
+                        warn("[Logic Auth] " .. text)
+                        pcall(function()
+                            game:GetService("StarterGui"):SetCore("SendNotification", { Title = "Logic", Text = text, Duration = 10 })
+                        end)
+                        break
+                    end
+                end
+                Auth.statusRunning = false
+            end)
+        end
     end
 
     local LOGIN_ERRORS = {
         rate_limited = "Too many attempts. Wait a few minutes before trying again.",
         invalid_credentials = "Incorrect username or password.",
-        no_active_license = "This account has no active license. Redeem a key in your dashboard on the website.",
+        no_active_license = "This account has no active license, or it has expired. Redeem a key in your dashboard on the website.",
         session_limit = "Two sessions are already open on this account. Close them from your dashboard on the website.",
         hwid_mismatch = "This account is linked to another device. Reset HWID from your dashboard on the website.",
         hwid_required = "The server requires a valid device identifier. Check executor compatibility.",
@@ -2606,6 +2640,9 @@ do
             end
             payload = { username = username, password = password, hwid = deviceHwid, remember = gate.rememberMe }
         end
+        payload.roblox_id = LocalPlayer.UserId
+        payload.roblox_name = LocalPlayer.Name
+        payload.place_id = game.PlaceId
         setAuthBusy(true)
         setAuthStatus(viaRemember and ("Signing in as " .. tostring(saved.username) .. "...") or "Signing in...", "info")
         task.spawn(function()
