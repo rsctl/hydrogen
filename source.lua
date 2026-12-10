@@ -2064,7 +2064,6 @@ end
 
 do
     local AUTH_API = "https://keyauth-u56.pages.dev"
-    local DASHBOARD_URL = "https://keyauth-u56.pages.dev"
     local AuthHttp = game:GetService("HttpService")
 
     local requestFunction
@@ -2243,16 +2242,54 @@ do
             TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 57,
         }, holder), 15, Theme.Text)
         if secret then
+            input.Position = UDim2.fromOffset(24, 0)
+            input.Size = UDim2.new(1, -30, 1, 0)
             input.TextTransparency = 1
             input.PlaceholderText = ""
             local mask = styled(mk("TextLabel", {
                 Name = "Mask", Position = input.Position, Size = input.Size, BackgroundTransparency = 1, Text = "",
                 TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 56,
             }, holder), 15, Theme.Text)
+            local eye = mk("TextButton", {
+                Name = "Eye", Position = UDim2.fromOffset(3, 0), Size = UDim2.fromOffset(18, 22),
+                BackgroundTransparency = 1, BorderSizePixel = 0, Text = "", AutoButtonColor = false, Selectable = false, ZIndex = 58,
+            }, holder)
+            local lid = mk("Frame", {
+                Name = "Lid", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+                Size = UDim2.fromOffset(13, 8), BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 58,
+            }, eye)
+            mk("UICorner", { CornerRadius = UDim.new(1, 0) }, lid)
+            local lidStroke = Theme.border(lid, Theme.Sub, 1)
+            local pupil = mk("Frame", {
+                Name = "Pupil", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+                Size = UDim2.fromOffset(4, 4), BackgroundColor3 = Theme.Sub, BorderSizePixel = 0, ZIndex = 59,
+            }, eye)
+            mk("UICorner", { CornerRadius = UDim.new(1, 0) }, pupil)
+            local slash = mk("Frame", {
+                Name = "Slash", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+                Size = UDim2.fromOffset(16, 1), Rotation = -35, BackgroundColor3 = Theme.Text, BorderSizePixel = 0,
+                Visible = false, ZIndex = 60,
+            }, eye)
+            local shown, hovered = false, false
+            local function paintEye()
+                local color = (shown or hovered) and Theme.Text or Theme.Sub
+                lidStroke.Color = color
+                pupil.BackgroundColor3 = color
+                slash.Visible = shown
+                input.TextTransparency = shown and 0 or 1
+                mask.Visible = not shown
+            end
+            eye.MouseEnter:Connect(function() hovered = true; paintEye() end)
+            eye.MouseLeave:Connect(function() hovered = false; paintEye() end)
+            eye.MouseButton1Click:Connect(function()
+                shown = not shown
+                paintEye()
+            end)
             input:GetPropertyChangedSignal("Text"):Connect(function()
                 local count = utf8.len(input.Text) or #input.Text
                 mask.Text = string.rep("*", math.min(count, 48))
             end)
+            paintEye()
         end
         input.Focused:Connect(function() stroke.Color = WEB.focus end)
         input.FocusLost:Connect(function() stroke.Color = WEB.inputBorder end)
@@ -2288,7 +2325,6 @@ do
         return b, stroke
     end
     local authButton = loaderButton("LogIn", "Login")
-    local linkButton = loaderButton("Website", "Copy Website Link")
     local destroyButton, destroyStroke = loaderButton("Exit", "Exit")
     destroyButton.MouseEnter:Connect(function()
         destroyStroke.Color = Theme.Off
@@ -2421,14 +2457,6 @@ do
     end
     destroyButton.MouseButton1Click:Connect(destroyGate)
 
-    local function copyLink(url, what)
-        if type(setclipboard) == "function" and pcall(setclipboard, url) then
-            setAuthStatus(what .. " link copied. Open it in your browser to log in, register or recover your account.", "info")
-        else
-            setAuthStatus("Open " .. url .. " in your browser.", "info")
-        end
-    end
-    linkButton.MouseButton1Click:Connect(function() copyLink(DASHBOARD_URL, "Website") end)
 
     local function beginAuthorizedSession(token, data)
         if gate.destroyed or not Screen.Parent then
