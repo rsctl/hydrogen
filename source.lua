@@ -16188,7 +16188,7 @@ do
 		end
 	end
 	local function profileList(listHeight)
-		label("Right-click a config for its options, or empty space to create one. Drag on empty space or Ctrl/Shift-click to select several. Hold a config to move it.")
+		label("Right-click a config for its options, or empty space to create one. Drag on empty space or Shift-click configs to select several. Hold a config to move it.")
 		local holder = Instance.new("Frame")
 		holder.Name = "ProfileListHolder"
 		holder.Size = UDim2.new(1, 0, 0, listHeight)
@@ -16265,12 +16265,7 @@ do
 			state.anchor = name
 		end
 		local function clickSelect(name, ctrl, shift)
-			if shift and state.anchor and table.find(state.files, state.anchor) then
-				local a, b = table.find(state.files, state.anchor), table.find(state.files, name)
-				if not ctrl then state.picked = {} end
-				for j = math.min(a, b), math.max(a, b) do state.picked[state.files[j]] = true end
-				state.selected = name
-			elseif ctrl then
+			if ctrl or shift then
 				if state.picked[name] then
 					state.picked[name] = nil
 					if state.selected == name then state.selected = pickedList()[1] end
@@ -16501,9 +16496,6 @@ do
 				end },
 				{ multi and ("Duplicate (" .. #names .. ")") or "Duplicate", function()
 					closeMenu(); duplicateProfiles(multi and names or { name })
-				end },
-				{ "Select", function()
-					closeMenu(); selectOnly(name); syncSelectors(); selectionReport()
 				end },
 				{ multi and ("Delete (" .. #names .. ")") or "Delete", function()
 					closeMenu(); deleteProfiles(multi and names or { name })
