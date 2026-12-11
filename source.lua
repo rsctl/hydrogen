@@ -474,7 +474,8 @@ local Config = {
 	WXRayFloor = false,
 	WXRayItems = true,
 	WXRayItemColor = Color3.fromRGB(255, 255, 255),
-	WXRayItemOpacity = 45,
+	WXRayItemOpacity = 65,
+	WXRayWallColor = Color3.fromRGB(150, 160, 175),
 	WXRayLabels = true,
 	MAntiAFK = false,
 	AvatarUsername = "",
@@ -1224,7 +1225,6 @@ local TList, TCount, TRec = {}, 0, {}
 
 local H2D = {
 	sigs = {}, count = 0,
-	xrayLTM = {},
 	members = {},
 	classes = {},
 	pend = {}, pendIndex = {}, pendCount = 0, pendCursor = 1,
@@ -2368,7 +2368,28 @@ Theme.alertTitles = {
 	timeout = "Connection Lost",
 }
 
-function Theme.alert(kind, message, reason)
+function Theme.wipeFiles()
+	local function wipe(dir)
+		local okList, entries = pcall(listfiles, dir)
+		if okList and type(entries) == "table" then
+			for _, entry in ipairs(entries) do
+				local okDir, isDir = pcall(isfolder, entry)
+				if okDir and isDir == true then
+					wipe(entry)
+				else
+					pcall(delfile, entry)
+				end
+			end
+		end
+		pcall(delfolder, dir)
+	end
+	for _, root in ipairs({ "Logic", "Hydrogen" }) do
+		local ok, exists = pcall(isfolder, root)
+		if ok and exists == true then wipe(root) end
+	end
+end
+
+function Theme.alert(kind, message, reason, footer)
 	local host = Theme.notifyHost()
 	local old = host:FindFirstChild("LogicAlert")
 	if old then old:Destroy() end
@@ -2397,7 +2418,7 @@ function Theme.alert(kind, message, reason)
 	ui.accent.BackgroundColor3 = Theme.Off
 	ui.text(message, 16, Color3.new(1, 1, 1))
 	if reason and reason ~= "" then ui.text("Reason: " .. reason, 14, Theme.Text) end
-	ui.text("Logic was unloaded from this game. Your settings and configs are kept.", 13, Theme.Sub)
+	ui.text(footer or "Logic was unloaded from this game. Your settings and configs are kept.", 13, Theme.Sub)
 	local button = Instance.new("TextButton")
 	button.Size = UDim2.new(1, 0, 0, 24)
 	button.BackgroundColor3 = Theme.Elem
@@ -2892,6 +2913,22 @@ do
                         end
                         Auth.invalidReason = text
                         warn("[Logic Auth] " .. text)
+                        if state == "deleted" then
+                            Auth.wipe = true
+                            pcall(Theme.alert, state, "Your Logic account was deleted.", nil,
+                                "Logic was removed from this PC: every config and saved file is being deleted. You will be disconnected from this game in a few seconds.")
+                            Auth.invalid = true
+                            task.spawn(function()
+                                local started = os.clock()
+                                while Screen.Parent and os.clock() - started < 5 do task.wait(0.1) end
+                                task.wait(0.3)
+                                pcall(Theme.wipeFiles)
+                                task.wait(4)
+                                pcall(Theme.wipeFiles)
+                                pcall(function() LocalPlayer:Kick("Your Logic account was deleted. All Logic files were removed from this PC.") end)
+                            end)
+                            break
+                        end
                         pcall(Theme.alert, state, state == "banned" and "Your Logic account was banned." or messages[state], reason)
                         Auth.invalid = true
                         break
@@ -4649,9 +4686,8 @@ local function clear3DPool()
 end
 
 local function get3DTransparency(part)
-	local ltm = H2D.xrayLTM[part]
-	if ltm == nil then ltm = part.LocalTransparencyModifier end
-	return 1 - (1 - part.Transparency) * (1 - ltm)
+
+	return 1 - (1 - part.Transparency) * (1 - part.LocalTransparencyModifier)
 end
 
 local function add3DTarget(obj)
@@ -10416,15 +10452,16 @@ Theme.help = {
 	WContrast = "The difference between dark and bright. More contrast makes players stand out from backgrounds.",
 	WBlur = "Blurs the screen. Mostly for screenshots and cinematic shots; keep it off while playing.",
 	WBlurSize = "How strong the blur is.",
-	WXRay = "See through walls around you. Walls inside the radius turn see-through and items nearby get a box and a name, so you can find loot, doors and buttons behind cover at a glance. Bind a key to switch it on only when you need it.",
+	WXRay = "See through walls without changing the game. Logic draws a see-through copy of the rooms around you on top of your screen, so you can follow walls, doors and floors behind cover, and nearby items glow in their own color with their name. Nothing in the game world is touched; it is only drawn for you. Bind a key to switch it on only when you need it.",
 	WXRayRadius = "How far around you X-Ray reaches, in studs. A small radius keeps the view clean in busy maps; a big one shows more but can look crowded.",
-	WXRayWalls = "Makes walls and props inside the radius see-through so you can look behind them. Turn it off to keep walls solid and only mark items.",
-	WXRayTransparency = "How see-through the walls become. Around 70-85% keeps the room's shape readable while showing what is behind it.",
-	WXRayFloor = "Off: the floor under your feet stays solid so you don't feel like you're falling. On: floors also turn see-through, useful to spot things on the level below.",
-	WXRayItems = "Draws a box through walls around nearby items: tools, things you can pick up, and anything with a prompt or click to use it. The closest 40 are shown.",
-	WXRayItemColor = "The color of the item boxes and their names.",
-	WXRayItemOpacity = "How solid the item boxes are. Lower values keep them subtle; higher values make them pop through walls.",
-	WXRayLabels = "Shows the item's name and its distance in studs above each box, so you know what it is before walking to it.",
+	WXRayWalls = "Draws a faint copy of the walls and props around you over your screen, so you can read the shape of rooms behind cover. Turn it off to only show items.",
+	WXRayWallColor = "The color of the see-through walls. A soft gray keeps them calm; a brighter color makes rooms easier to read.",
+	WXRayTransparency = "How faint the see-through walls are. Around 70-85% shows the room's shape without hiding what is in front of you.",
+	WXRayFloor = "Off: floors are left out so the view stays clean. On: floors are drawn too, useful to read stairs and the level below.",
+	WXRayItems = "Makes nearby items glow through walls in their real shape: tools, things you can pick up, and anything with a prompt or click to use it. The closest 40 are shown.",
+	WXRayItemColor = "The color items glow in, and the color of their names.",
+	WXRayItemOpacity = "How solid the glowing items are. Lower values keep them subtle; higher values make them pop through walls.",
+	WXRayLabels = "Shows the item's name and its distance in studs above it, so you know what it is before walking to it.",
 	MAntiAFK = "Stops Roblox from kicking you for being idle (normally after 20 minutes). Leave it on when you step away from the game.",
 	AvatarUsername = "Type any Roblox username and press Copy Avatar to wear that player's outfit: clothes, accessories, colors and face. Only you can see the change.",
 	AvatarAssetId = "Paste the ID of a catalog item (the number in its web link) and press Add Item to wear it: hats, hair, accessories, shirts, pants or faces. Only you can see it.",
@@ -15317,7 +15354,7 @@ function WorldState.updateWorldStep(dt)
 	camera.CFrame = CFrame.new(WorldState.freecam.position) * rotation
 end
 
-WorldState.xrayState = { marks = {}, class = setmetatable({}, { __mode = "k" }), next = 0, classReset = 0 }
+WorldState.xrayState = { ghosts = {}, labels = {}, views = {}, class = setmetatable({}, { __mode = "k" }), next = 0, classReset = 0 }
 
 function WorldState.xrayClassify(part)
 	local x = WorldState.xrayState
@@ -15352,6 +15389,30 @@ function WorldState.xrayClassify(part)
 	return c
 end
 
+function WorldState.xrayView(kind)
+	local x = WorldState.xrayState
+	local v = x.views[kind]
+	if v and v.vp.Parent then return v end
+	local vp = Instance.new("ViewportFrame")
+	vp.Name = Theme.randomName()
+	vp.Size = UDim2.fromScale(1, 1)
+	vp.BackgroundTransparency = 1
+	vp.BorderSizePixel = 0
+	vp.Active = false
+	vp.ZIndex = 0
+	vp.Visible = false
+	vp.Ambient = Color3.fromRGB(170, 170, 170)
+	vp.LightColor = Color3.fromRGB(150, 150, 150)
+	vp.LightDirection = Vector3.new(-0.4, -1, -0.6)
+	vp.Parent = Visuals2D.overlay
+	local cam = Instance.new("Camera")
+	cam.Parent = vp
+	vp.CurrentCamera = cam
+	v = { vp = vp, cam = cam }
+	x.views[kind] = v
+	return v
+end
+
 function WorldState.xrayHost()
 	local x = WorldState.xrayState
 	if x.folder and x.folder.Parent then return x.folder end
@@ -15366,94 +15427,17 @@ end
 function WorldState.xrayClear()
 	local x = WorldState.xrayState
 	x.active, x.next = false, 0
-	for part, orig in pairs(H2D.xrayLTM) do
-		part.LocalTransparencyModifier = orig
-	end
-	table.clear(H2D.xrayLTM)
-	for _, m in pairs(x.marks) do
-		m.box:Destroy()
-		m.tag:Destroy()
-	end
-	table.clear(x.marks)
+	for _, g in pairs(x.ghosts) do g.clone:Destroy() end
+	table.clear(x.ghosts)
+	for _, tag in pairs(x.labels) do tag:Destroy() end
+	table.clear(x.labels)
+	for _, v in pairs(x.views) do v.vp.Visible = false end
 end
 
-function WorldState.xrayItems(items, center)
+function WorldState.xrayScan(now)
 	local x = WorldState.xrayState
-	local list = {}
-	if Config.WXRayItems ~= false then
-		for owner, part in pairs(items) do
-			local cf, size
-			if owner:IsA("Model") then
-				local ok, a, b = pcall(owner.GetBoundingBox, owner)
-				if ok then cf, size = a, b end
-			end
-			if not cf then cf, size = part.CFrame, part.Size end
-			list[#list + 1] = { owner = owner, part = part, cf = cf, size = size, d = (cf.Position - center).Magnitude }
-		end
-		table.sort(list, function(a, b) return a.d < b.d end)
-	end
-	local color = Config.WXRayItemColor or Color3.new(1, 1, 1)
-	local alpha = 1 - math.clamp((Config.WXRayItemOpacity or 45) / 100, 0.05, 1)
-	local labels = Config.WXRayLabels ~= false
-	local used = {}
-	for i = 1, math.min(#list, 40) do
-		local e = list[i]
-		local m = x.marks[e.owner]
-		if not m then
-			local folder = WorldState.xrayHost()
-			local box = Instance.new("BoxHandleAdornment")
-			box.AlwaysOnTop = true
-			box.ZIndex = 5
-			box.Parent = folder
-			local tag = Instance.new("BillboardGui")
-			tag.AlwaysOnTop = true
-			tag.Size = UDim2.fromOffset(180, 16)
-			tag.LightInfluence = 0
-			tag.Parent = folder
-			local text = Instance.new("TextLabel")
-			text.Size = UDim2.fromScale(1, 1)
-			text.BackgroundTransparency = 1
-			Theme.label(text, 14, color)
-			text.Parent = tag
-			m = { box = box, tag = tag, text = text }
-			x.marks[e.owner] = m
-		end
-		used[e.owner] = true
-		local box, tag = m.box, m.tag
-		if box.Adornee ~= e.part then box.Adornee = e.part end
-		box.CFrame = e.part.CFrame:ToObjectSpace(e.cf)
-		box.Size = e.size + Vector3.new(0.1, 0.1, 0.1)
-		box.Color3 = color
-		box.Transparency = alpha
-		if tag.Adornee ~= e.part then tag.Adornee = e.part end
-		tag.StudsOffsetWorldSpace = e.cf.Position - e.part.Position + Vector3.new(0, e.size.Y * 0.5 + 0.9, 0)
-		tag.Enabled = labels
-		if labels then
-			m.text.TextColor3 = color
-			m.text.Text = string.format("%s  %d", e.owner.Name, math.floor(e.d + 0.5))
-		end
-	end
-	for owner, m in pairs(x.marks) do
-		if not used[owner] then
-			m.box:Destroy()
-			m.tag:Destroy()
-			x.marks[owner] = nil
-		end
-	end
-end
-
-function WorldState.xrayStep()
-	local x = WorldState.xrayState
-	if not Config.WXRay then
-		if x.active then WorldState.xrayClear() end
-		return
-	end
-	local now = clock()
-	if now < x.next then return end
-	x.next = now + 0.25
 	local root = WorldState.localRootPart()
 	if not root then return end
-	x.active = true
 	local char = LocalPlayer.Character
 	local params = x.params
 	if not params then
@@ -15475,11 +15459,10 @@ function WorldState.xrayStep()
 	end
 	local walls = Config.WXRayWalls ~= false
 	local floors = Config.WXRayFloor == true
+	local showItems = Config.WXRayItems ~= false
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	local feet = center.Y - ((hum and hum.HipHeight or 2) + root.Size.Y * 0.5) + 0.75
-	local alpha = math.clamp((Config.WXRayTransparency or 75) / 100, 0, 0.95)
-	local ltm = H2D.xrayLTM
-	local seen, items = {}, {}
+	local wallList, owners = {}, {}
 	for _, part in ipairs(found) do
 		if part:IsA("BasePart") and not part:IsA("Terrain") and part.Transparency < 0.95 then
 			local c = WorldState.xrayClassify(part)
@@ -15488,23 +15471,127 @@ function WorldState.xrayStep()
 					local cf, half = part.CFrame, part.Size * 0.5
 					local top = cf.Y + math.abs(cf.RightVector.Y) * half.X + math.abs(cf.UpVector.Y) * half.Y + math.abs(cf.LookVector.Y) * half.Z
 					if floors or top > feet then
-						seen[part] = true
-						if ltm[part] == nil then ltm[part] = part.LocalTransparencyModifier end
-						if part.LocalTransparencyModifier ~= alpha then part.LocalTransparencyModifier = alpha end
+						wallList[#wallList + 1] = { part = part, d = (part.Position - center).Magnitude }
 					end
 				end
-			elseif c ~= "skip" and not items[c] then
-				items[c] = part
+			elseif c ~= "skip" and showItems then
+				local entry = owners[c]
+				local d = (part.Position - center).Magnitude
+				if not entry then
+					entry = { owner = c, parts = {}, d = d, part = part }
+					owners[c] = entry
+				end
+				if #entry.parts < 24 then table.insert(entry.parts, part) end
+				if d < entry.d then entry.d, entry.part = d, part end
 			end
 		end
 	end
-	for part, orig in pairs(ltm) do
-		if not seen[part] then
-			ltm[part] = nil
-			part.LocalTransparencyModifier = orig
+	table.sort(wallList, function(a, b) return a.d < b.d end)
+	local itemList = {}
+	for _, entry in pairs(owners) do itemList[#itemList + 1] = entry end
+	table.sort(itemList, function(a, b) return a.d < b.d end)
+
+	local want = {}
+	for i = 1, math.min(#wallList, 600) do want[wallList[i].part] = "walls" end
+	local keepLabels = {}
+	local labels = Config.WXRayLabels ~= false
+	local color = Config.WXRayItemColor or Color3.new(1, 1, 1)
+	for i = 1, math.min(#itemList, 40) do
+		local e = itemList[i]
+		for _, part in ipairs(e.parts) do want[part] = "items" end
+		if labels then
+			local cf, size = e.part.CFrame, e.part.Size
+			if e.owner:IsA("Model") then
+				local okBox, a, b = pcall(e.owner.GetBoundingBox, e.owner)
+				if okBox then cf, size = a, b end
+			end
+			local tag = x.labels[e.owner]
+			if not tag or not tag.Parent then
+				tag = Instance.new("BillboardGui")
+				tag.AlwaysOnTop = true
+				tag.Size = UDim2.fromOffset(180, 16)
+				tag.LightInfluence = 0
+				local text = Instance.new("TextLabel")
+				text.Name = "Text"
+				text.Size = UDim2.fromScale(1, 1)
+				text.BackgroundTransparency = 1
+				Theme.label(text, 14, color)
+				text.Parent = tag
+				tag.Parent = WorldState.xrayHost()
+				x.labels[e.owner] = tag
+			end
+			keepLabels[e.owner] = true
+			if tag.Adornee ~= e.part then tag.Adornee = e.part end
+			tag.StudsOffsetWorldSpace = cf.Position - e.part.Position + Vector3.new(0, size.Y * 0.5 + 0.9, 0)
+			local text = tag:FindFirstChild("Text")
+			if text then
+				text.TextColor3 = color
+				text.Text = string.format("%s  %d", e.owner.Name, math.floor(e.d + 0.5))
+			end
 		end
 	end
-	WorldState.xrayItems(items, center)
+	for owner, tag in pairs(x.labels) do
+		if not keepLabels[owner] then
+			tag:Destroy()
+			x.labels[owner] = nil
+		end
+	end
+
+	for part, g in pairs(x.ghosts) do
+		if want[part] ~= g.kind or not part.Parent then
+			g.clone:Destroy()
+			x.ghosts[part] = nil
+		end
+	end
+	local budget = 150
+	for part, kind in pairs(want) do
+		local g = x.ghosts[part]
+		if g then
+			g.clone.CFrame = part.CFrame
+		elseif budget > 0 then
+			budget -= 1
+			local clone = H2D.lim.ghostClone(part, WorldState.xrayView(kind).vp)
+			clone.CFrame = part.CFrame
+			x.ghosts[part] = { clone = clone, kind = kind }
+		end
+	end
+end
+
+function WorldState.xrayStep()
+	local x = WorldState.xrayState
+	if not Config.WXRay then
+		if x.active then WorldState.xrayClear() end
+		return
+	end
+	x.active = true
+	local now = clock()
+	if now >= x.next then
+		x.next = now + 0.25
+		WorldState.xrayScan(now)
+	end
+	local camera = workspace.CurrentCamera
+	if not camera then return end
+	local wallsView = WorldState.xrayView("walls")
+	local itemsView = WorldState.xrayView("items")
+	for _, v in ipairs({ wallsView, itemsView }) do
+		v.cam.CFrame = camera.CFrame
+		if v.cam.FieldOfView ~= camera.FieldOfView then v.cam.FieldOfView = camera.FieldOfView end
+	end
+	local wallsOn = Config.WXRayWalls ~= false
+	wallsView.vp.Visible = wallsOn
+	if wallsOn then
+		wallsView.vp.ImageColor3 = Config.WXRayWallColor or Color3.fromRGB(150, 160, 175)
+		wallsView.vp.ImageTransparency = math.clamp((Config.WXRayTransparency or 75) / 100, 0, 0.98)
+	end
+	local itemsOn = Config.WXRayItems ~= false
+	itemsView.vp.Visible = itemsOn
+	if itemsOn then
+		itemsView.vp.ImageColor3 = Config.WXRayItemColor or Color3.new(1, 1, 1)
+		itemsView.vp.ImageTransparency = 1 - math.clamp((Config.WXRayItemOpacity or 65) / 100, 0.05, 1)
+		for part, g in pairs(x.ghosts) do
+			if g.kind == "items" and part.Parent then g.clone.CFrame = part.CFrame end
+		end
+	end
 end
 
 bind(LocalPlayer.Idled, function()
@@ -16269,6 +16356,7 @@ function WorldState.restoreWorldState()
 	WorldState.applyMaxZoom()
 	WorldState.xrayClear()
 	if WorldState.xrayState.folder then WorldState.xrayState.folder:Destroy() end
+	for _, v in pairs(WorldState.xrayState.views) do v.vp:Destroy() end
 	if Visuals2D.adornFolder then Visuals2D.adornFolder:Destroy() end
 	if Visuals2D.overlay then Visuals2D.overlay:Destroy() end
 end
@@ -16312,6 +16400,7 @@ local WORLD = "Misc"
 newSidebarGroups("Visuals", {
 	{ key = "ESP", title = "ESP", open = true },
 	{ key = "Overlay", title = "Overlay", open = true },
+	{ key = "World", title = "World", open = true },
 })
 
 do
@@ -16624,6 +16713,35 @@ do
 	end)
 end
 
+do
+	local p = newPage(VIS, "World X-Ray")
+	createSection(p, "X-Ray")
+	Theme.keyToggle(p, "Enabled", "WXRay", "WXRayKey", "WXRayMode", { "Toggle", "Hold" }, {
+		onMode = function(mode)
+			if mode == "Hold" then Config.WXRay = false end
+		end,
+	})
+	Theme.conditional(p, function() return Config.WXRay end, function()
+		createSlider(p, "Radius (studs)", "WXRayRadius", 10, 400, 5)
+	end)
+
+	createSection(p, "Walls")
+	createToggle(p, "See-Through Walls", "WXRayWalls")
+	Theme.conditional(p, function() return Config.WXRayWalls end, function()
+		Visuals2D.createColorButton(p, "Wall Color", "WXRayWallColor")
+		createSlider(p, "Wall Transparency (%)", "WXRayTransparency", 10, 98, 1)
+		createToggle(p, "Include Floor", "WXRayFloor")
+	end)
+
+	createSection(p, "Items")
+	createToggle(p, "Glowing Items", "WXRayItems")
+	Theme.conditional(p, function() return Config.WXRayItems end, function()
+		Visuals2D.createColorButton(p, "Item Color", "WXRayItemColor")
+		createSlider(p, "Item Opacity (%)", "WXRayItemOpacity", 5, 100, 1)
+		createToggle(p, "Names And Distance", "WXRayLabels")
+	end)
+end
+
 newSidebarGroups("Misc", {
 	{ key = "Character", title = "Character", open = true,
 		seq = { "Movement", "Rotation", "Advanced", "Air", "Waypoints", "Control", "Avatar" },
@@ -16790,34 +16908,6 @@ do
 	createToggle(p, "Enabled", "WBlur")
 	Theme.conditional(p, function() return Config.WBlur end, function()
 		createSlider(p, "Blur Strength", "WBlurSize", 1, 56, 1)
-	end)
-end
-
-do
-	local p = newPage(WORLD, "Environment X-Ray")
-	createSection(p, "X-Ray")
-	Theme.keyToggle(p, "Enabled", "WXRay", "WXRayKey", "WXRayMode", { "Toggle", "Hold" }, {
-		onMode = function(mode)
-			if mode == "Hold" then Config.WXRay = false end
-		end,
-	})
-	Theme.conditional(p, function() return Config.WXRay end, function()
-		createSlider(p, "Radius (studs)", "WXRayRadius", 10, 400, 5)
-	end)
-
-	createSection(p, "Walls")
-	createToggle(p, "See Through Walls", "WXRayWalls")
-	Theme.conditional(p, function() return Config.WXRayWalls end, function()
-		createSlider(p, "Wall Transparency (%)", "WXRayTransparency", 10, 95, 1)
-		createToggle(p, "Include Floor", "WXRayFloor")
-	end)
-
-	createSection(p, "Items")
-	createToggle(p, "Mark Items", "WXRayItems")
-	Theme.conditional(p, function() return Config.WXRayItems end, function()
-		Visuals2D.createColorButton(p, "Item Color", "WXRayItemColor")
-		createSlider(p, "Box Opacity (%)", "WXRayItemOpacity", 5, 100, 1)
-		createToggle(p, "Names And Distance", "WXRayLabels")
 	end)
 end
 
@@ -18019,6 +18109,7 @@ do
 	end
 	local function path(name) return folder .. "/" .. name .. ".json" end
 	local function ready()
+		if Auth.wipe then return false, "Logic files were removed." end
 		if type(makefolder) ~= "function" or type(writefile) ~= "function" or type(readfile) ~= "function"
 			or type(listfiles) ~= "function" or type(delfile) ~= "function" then
 			return false, "Solara filesystem functions unavailable."
@@ -18105,7 +18196,7 @@ do
 		if okJson and type(data) == "table" then return data end
 	end
 	local function saveOrder()
-		if type(writefile) ~= "function" then return end
+		if type(writefile) ~= "function" or Auth.wipe then return end
 		local ok, raw = pcall(function() return http:JSONEncode(state.files) end)
 		if ok then pcall(writefile, orderPath, raw) end
 	end
@@ -19043,7 +19134,7 @@ do
 		end
 	end
 	local function autoWriteSettings()
-		if type(writefile) ~= "function" then return end
+		if type(writefile) ~= "function" or Auth.wipe then return end
 		pcall(makefolder, "Logic")
 		pcall(writefile, auto.settingsPath, http:JSONEncode({ enabled = auto.enabled, paused = auto.paused }))
 	end
