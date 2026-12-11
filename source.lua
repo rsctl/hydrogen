@@ -2578,7 +2578,7 @@ function Theme.bootSetup(overlay, loginCard, user)
 		Theme.paintCheck(checkBox, checkFill, choice.anim)
 	end)
 
-	local function segmented(title, specs, get, set)
+	local function segmented(title, specs, get, set, after)
 		header(title)
 		local bar = Instance.new("Frame")
 		bar.Size = UDim2.new(1, 0, 0, 20)
@@ -2598,7 +2598,10 @@ function Theme.bootSetup(overlay, loginCard, user)
 				pill.button.BackgroundColor3 = (on or pill.hover) and Theme.Elem or Theme.Panel
 				pill.button.TextColor3 = on and Theme.Text or Theme.Sub
 				pill.stroke.Color = on and Theme.SliderTop or (pill.hover and Theme.Hover or Theme.Border)
-				if on then info.Text = pill.info end
+				if on then
+					info.Text = pill.info
+					if after then after(pill.value) end
+				end
 			end
 		end
 		local gaps = (#specs - 1) * 4 / #specs
@@ -2632,10 +2635,12 @@ function Theme.bootSetup(overlay, loginCard, user)
 		{ "Medium", "Medium CPU", "Balanced refresh rate for most PCs." },
 		{ "High", "High CPU", "Smoothest visuals, for fast PCs." },
 	}, function() return choice.cpu end, function(v) choice.cpu = v end)
+	Theme.layoutPreview()
 	segmented("Tab Layout", {
 		{ "Frames", "Frames", "Busy tabs are split into boxes side by side." },
 		{ "List", "List", "Each tab is one scrolling list, top to bottom." },
-	}, function() return choice.layout end, function(v) choice.layout = v end)
+	}, function() return choice.layout end, function(v) choice.layout = v end, function(v) Theme.layoutPreviewSet(v) end)
+	add(Theme.layoutPreviewRoot)
 
 	local gap = Instance.new("Frame")
 	gap.Size = UDim2.new(1, 0, 0, 6)
@@ -2678,6 +2683,60 @@ function Theme.bootSetup(overlay, loginCard, user)
 	end)
 
 	Theme.bootSwap(overlay, loginCard, card, "UIAnimLogin")
+end
+
+function Theme.layoutPreview()
+	local function block(parent, x, y, w, h, color, z, stroke)
+		local f = Instance.new("Frame")
+		f.Position = typeof(x) == "UDim2" and x or UDim2.fromOffset(x, y)
+		f.Size = typeof(w) == "UDim2" and w or UDim2.fromOffset(w, h)
+		f.BackgroundColor3 = color or Theme.Panel
+		f.BackgroundTransparency = color == false and 1 or 0
+		f.BorderSizePixel = 0
+		f.ZIndex = z or 57
+		f.Parent = parent
+		if stroke then Theme.border(f, stroke) end
+		return f
+	end
+	local root = Instance.new("Frame")
+	root.Size = UDim2.new(1, 0, 0, 66)
+	root.BackgroundColor3 = Theme.Well
+	root.BorderSizePixel = 0
+	root.ZIndex = 56
+	Theme.border(root, Theme.WellLine)
+	local side = block(root, UDim2.fromOffset(4, 4), nil, UDim2.new(0, 50, 1, -8), nil, Theme.Panel, 57, Theme.TabBorder)
+	for i = 0, 4 do
+		block(side, 5, 5 + i * 10, i == 1 and 36 or 30, 3, i == 1 and Theme.Text or Theme.Sub, 58)
+	end
+	local function rows(parent, y0, count, z)
+		for i = 0, count - 1 do
+			local y = y0 + i * 8
+			block(parent, 5, y, 4, 4, Theme.Border, z)
+			block(parent, UDim2.fromOffset(12, y + 1), nil, UDim2.new(0.62 - (i % 3) * 0.12, -12, 0, 2), nil, Theme.Sub, z)
+		end
+	end
+	local framesView = block(root, UDim2.fromOffset(58, 4), nil, UDim2.new(1, -62, 1, -8), nil, false, 57)
+	for i = 0, 1 do
+		local b = block(framesView, UDim2.new(i * 0.5, i == 0 and 0 or 3, 0, 0), nil, UDim2.new(0.5, -3, 1, 0), nil, Theme.Panel, 57, Theme.Border)
+		block(b, 5, 4, 26, 3, Theme.Text, 58)
+		block(b, UDim2.fromOffset(5, 10), nil, UDim2.new(1, -10, 0, 1), nil, Theme.FrameLine, 58)
+		rows(b, 15, 5, 58)
+	end
+	local listView = block(root, UDim2.fromOffset(58, 4), nil, UDim2.new(1, -62, 1, -8), nil, Theme.Panel, 57, Theme.Border)
+	block(listView, 5, 4, 30, 3, Theme.Text, 58)
+	block(listView, UDim2.fromOffset(5, 10), nil, UDim2.new(1, -10, 0, 1), nil, Theme.FrameLine, 58)
+	rows(listView, 15, 5, 58)
+	local scrollbar = block(listView, UDim2.new(1, -4, 0, 4), nil, UDim2.new(0, 2, 0, 22), nil, Theme.Accent, 58)
+	scrollbar.Name = "Scroll"
+	Theme.layoutPreviewRoot = root
+	Theme.layoutPreviewSet = function(value)
+		local list = value == "List"
+		if framesView.Visible == not list and listView.Visible == list then return end
+		framesView.Visible = not list
+		listView.Visible = list
+		Theme.popIn(list and listView or framesView, 0.94, "UIAnimMenu")
+	end
+	return root
 end
 
 function Theme.bootLoading(overlay, fromCard)
@@ -10267,7 +10326,7 @@ local function buildUI()
 
 Theme.loadStep(0.24, "Building the window...")
 
-local FULL_SIZE = UDim2.fromOffset(604, 440)
+local FULL_SIZE = UDim2.fromOffset(440, 440)
 local Window = Instance.new("Frame")
 Window.Name = "Window"
 Window.Size = FULL_SIZE
@@ -11232,7 +11291,7 @@ Theme.help = {
 	UIAnimLoading = "Shows a short loading screen with a progress bar while Logic builds its menu and loads your game config, then opens the menu with an animation. Off: the menu appears as soon as it is ready.",
 	UIAnimWindow = "The menu fades and grows in when you open it with the menu key, and fades out when you close it.",
 	UIAnimMinimize = "The window smoothly shrinks to its title bar when you minimize it and grows back when you restore it.",
-	UILayout = "How tabs with many options are arranged. Frames: options are split into boxes side by side, so you see more at once; the boxes stay side by side however narrow you make the window. List: every tab is one scrolling list with its options from top to bottom. Applies the next time you run Logic.",
+	UILayout = "How tabs with many options are arranged. Frames: options are split into boxes side by side, so you see more at once; the boxes stay side by side however narrow you make the window. List: every tab is one scrolling list with its options from top to bottom. The change is instant.",
 	UIAnimMenu = "Right-click menus, option descriptions, the color picker and dialogs open with a small, quick pop.",
 	UIAnimNotify = "Notifications slide in from the side, broadcasts drop in from the top and alerts pop in. Off: they simply appear and disappear.",
 	VESPMode = "Always: the ESP shows whenever Enabled is ticked, no key needed. Toggle: your key switches every ESP drawing on and off. Hold: the ESP only shows while you hold the key.",
@@ -11714,10 +11773,71 @@ local function createBanner(page, text, showWhen)
 	register(function() l.Visible = showWhen() end, page)
 end
 
+function Theme.textSize(label, maxWidth)
+	local ts = Theme.textService
+	if not ts then
+		ts = game:GetService("TextService")
+		Theme.textService = ts
+	end
+	local ok, v = pcall(ts.GetTextSize, ts, label.Text, label.TextSize, label.Font, Vector2.new(maxWidth or 10000, 10000))
+	if ok and v then return v end
+	return Vector2.new(#label.Text * label.TextSize * 0.5, label.TextSize)
+end
+
+function Theme.fitRow(row, label, indent, ctrlWidth, layout, watch)
+	local last
+	local function relayout()
+		local scale = math.max(WindowScale.Scale, 0.01)
+		local width = math.floor(row.AbsoluteSize.X / scale + 0.5)
+		if width < 20 then return end
+		local cw = ctrlWidth and math.ceil(ctrlWidth(width)) or 0
+		local inline = indent + Theme.textSize(label).X + 8 + cw <= width
+		local h = 16
+		if not inline then h = math.max(16, math.ceil(Theme.textSize(label, math.max(1, width - indent)).Y)) end
+		local stamp = (inline and "i" or "s") .. width .. ":" .. cw .. ":" .. h
+		if stamp == last then return end
+		last = stamp
+		layout(inline, h, cw, width)
+	end
+	label.TextTruncate = Enum.TextTruncate.None
+	label.TextWrapped = true
+	row:GetPropertyChangedSignal("AbsoluteSize"):Connect(relayout)
+	label:GetPropertyChangedSignal("Text"):Connect(relayout)
+	for _, w in ipairs(watch or {}) do w[1]:GetPropertyChangedSignal(w[2]):Connect(relayout) end
+	relayout()
+	return relayout
+end
+
+function Theme.fitSize(holder, h)
+	holder.Size = UDim2.new(holder.Size.X.Scale, holder.Size.X.Offset, 0, h)
+end
+
+function Theme.fitDropdown(holder, label, field)
+	Theme.fitRow(holder, label, 0, function(width)
+		local value = Theme.textSize(field).X + 7 + 18
+		return math.max(70, value, math.floor(width * 0.42))
+	end, function(inline, h, cw)
+		if inline then
+			label.Size = UDim2.new(1, -(cw + 8), 0, 18)
+			field.AnchorPoint = Vector2.new(1, 0.5)
+			field.Position = UDim2.new(1, 0, 0, 9)
+			field.Size = UDim2.new(0, cw, 0, 16)
+			Theme.fitSize(holder, 18)
+		else
+			label.Size = UDim2.new(1, 0, 0, h)
+			field.AnchorPoint = Vector2.new(0, 0)
+			field.Position = UDim2.fromOffset(0, h + 2)
+			field.Size = UDim2.new(1, 0, 0, 16)
+			Theme.fitSize(holder, h + 18)
+		end
+	end, { { field, "Text" } })
+end
+
 local function createToggle(page, text, key, opts)
 	table.insert(page.keys, key)
 	local row = Instance.new("TextButton")
 	row.Size = UDim2.new(1, 0, 0, 16)
+	row.AutomaticSize = Enum.AutomaticSize.Y
 	row.BackgroundTransparency = 1
 	row.BorderSizePixel = 0
 	row.Text = ""
@@ -11743,12 +11863,12 @@ local function createToggle(page, text, key, opts)
 
 	local label = Instance.new("TextLabel")
 	label.Position = UDim2.fromOffset(20, 0)
-	label.Size = UDim2.new(1, -20, 1, 0)
+	label.Size = UDim2.new(1, -20, 0, 16)
+	label.AutomaticSize = Enum.AutomaticSize.Y
 	label.BackgroundTransparency = 1
 	Theme.label(label, 15, Theme.Sub)
 	label.TextXAlignment = Enum.TextXAlignment.Left
-	label.TextWrapped = false
-	label.TextTruncate = Enum.TextTruncate.AtEnd
+	label.TextWrapped = true
 	label.Parent = row
 
 	UILocks[row] = opts and opts.lock or nil
@@ -11980,6 +12100,7 @@ local function createCycle(page, text, key, options, opts)
 	pad.PaddingLeft = UDim.new(0, 7)
 	pad.PaddingRight = UDim.new(0, 16)
 	pad.Parent = field
+	Theme.fitDropdown(holder, label, field)
 
 	local arrow = Instance.new("TextLabel")
 	arrow.AnchorPoint = Vector2.new(1, 0.5)
@@ -12073,6 +12194,7 @@ function Theme.multiCycle(page, text, key, options, opts)
 	pad.PaddingLeft = UDim.new(0, 7)
 	pad.PaddingRight = UDim.new(0, 16)
 	pad.Parent = field
+	Theme.fitDropdown(holder, label, field)
 
 	local arrow = Instance.new("TextLabel")
 	arrow.AnchorPoint = Vector2.new(1, 0.5)
@@ -12245,6 +12367,12 @@ local function createSlider(page, text, key, min, max, step, opts)
 	field.Parent = holder
 	Instance.new("UICorner", field).CornerRadius = Theme.Corner
 	local fieldStroke = Theme.border(field, Theme.Border)
+	Theme.fitRow(holder, label, 0, nil, function(_, h)
+		label.Size = UDim2.new(1, 0, 0, h)
+		track.Position = UDim2.fromOffset(0, h + 3)
+		field.Position = UDim2.new(1, 0, 0, h + 2)
+		Theme.fitSize(holder, h + 20)
+	end)
 	local fieldAccent = Instance.new("Frame")
 	fieldAccent.Name = "Accent"
 	fieldAccent.AnchorPoint = Vector2.new(0, 1)
@@ -12617,6 +12745,21 @@ local function createKeybind(page, text, key, opts)
 	pad.Parent = pill
 	pill.MouseEnter:Connect(function() pillStroke.Color = Theme.Hover end)
 	pill.MouseLeave:Connect(function() pillStroke.Color = Theme.Border end)
+	Theme.fitRow(row, label, 0, function()
+		return math.max(46, pill.AbsoluteSize.X / math.max(WindowScale.Scale, 0.01))
+	end, function(inline, h, cw)
+		if inline then
+			label.Size = UDim2.new(1, -(cw + 8), 0, 18)
+			pill.AnchorPoint = Vector2.new(1, 0.5)
+			pill.Position = UDim2.new(1, 0, 0, 9)
+			Theme.fitSize(row, 18)
+		else
+			label.Size = UDim2.new(1, 0, 0, h)
+			pill.AnchorPoint = Vector2.new(1, 0)
+			pill.Position = UDim2.new(1, 0, 0, h + 2)
+			Theme.fitSize(row, h + 18)
+		end
+	end, { { pill, "AbsoluteSize" } })
 	local btn = pill
 	local state = { waiting = false, capturedAt = 0 }
 
@@ -12763,15 +12906,19 @@ function Theme.keyToggle(page, text, key, bindKey, modeKey, modes, opts)
 	pill.AnchorPoint = Vector2.new(1, 0.5)
 	pill.Position = UDim2.new(1, 0, 0.5, 0)
 	pill.Size = UDim2.fromOffset(PILL_W, 16)
+	pill.AutomaticSize = Enum.AutomaticSize.X
 	pill.BackgroundColor3 = Theme.Elem
 	pill.BorderSizePixel = 0
 	pill.AutoButtonColor = false
 	pill.Selectable = false
 	Theme.label(pill, 14, Theme.Text)
-	pill.TextTruncate = Enum.TextTruncate.AtEnd
 	pill.Parent = row
 	Instance.new("UICorner", pill).CornerRadius = Theme.Round
 	Theme.border(pill, Theme.Border)
+	local pillPad = Instance.new("UIPadding")
+	pillPad.PaddingLeft = UDim.new(0, 6)
+	pillPad.PaddingRight = UDim.new(0, 6)
+	pillPad.Parent = pill
 
 	local anchor = Instance.new("Frame")
 	anchor.AnchorPoint = Vector2.new(1, 0)
@@ -12783,6 +12930,25 @@ function Theme.keyToggle(page, text, key, bindKey, modeKey, modes, opts)
 	local arrow = Instance.new("TextLabel")
 	arrow.Visible = false
 	arrow.Parent = anchor
+	Theme.fitRow(row, label, 20, function()
+		return math.max(PILL_W, pill.AbsoluteSize.X / math.max(WindowScale.Scale, 0.01)) + 6
+	end, function(inline, h, cw)
+		local top = math.max(18, h + 2)
+		label.Size = UDim2.new(1, -20, 1, 0)
+		if inline then
+			hit.Size = UDim2.new(1, -cw, 0, 18)
+			pill.AnchorPoint = Vector2.new(1, 0.5)
+			pill.Position = UDim2.new(1, 0, 0, 9)
+			anchor.Position = UDim2.new(1, 0, 0, 0)
+			Theme.fitSize(row, 18)
+		else
+			hit.Size = UDim2.new(1, 0, 0, top)
+			pill.AnchorPoint = Vector2.new(1, 0)
+			pill.Position = UDim2.new(1, 0, 0, top + 2)
+			anchor.Position = UDim2.new(1, 0, 0, top + 2)
+			Theme.fitSize(row, top + 18)
+		end
+	end, { { pill, "AbsoluteSize" } })
 
 	local state = { waiting = false, capturedAt = 0 }
 	UILocks[row] = opts.lock
@@ -12930,6 +13096,20 @@ local function createTextBox(page, text, key, opts)
 	box.Parent = holder
 	Instance.new("UICorner", box).CornerRadius = Theme.Corner
 	Theme.border(box, Theme.Border)
+	Theme.fitRow(holder, label, 0, function(width) return math.max(80, math.floor(width * 0.45)) end, function(inline, h, cw)
+		box.AnchorPoint = Vector2.new(1, 0)
+		if inline then
+			label.Size = UDim2.new(1, -(cw + 8), 0, 18)
+			box.Position = UDim2.new(1, 0, 0, 0)
+			box.Size = UDim2.new(0, cw, 0, 18)
+			Theme.fitSize(holder, 18)
+		else
+			label.Size = UDim2.new(1, 0, 0, h)
+			box.Position = UDim2.new(1, 0, 0, h + 2)
+			box.Size = UDim2.new(1, 0, 0, 18)
+			Theme.fitSize(holder, h + 20)
+		end
+	end)
 
 	register(function() box.Text = tostring(Config[key]) end, page)
 	box.FocusLost:Connect(function()
@@ -12949,6 +13129,7 @@ local function createButton(page, text, color, fn)
 	end
 	btn.Text = text
 	btn.MouseButton1Click:Connect(fn)
+	return btn
 end
 
 function Theme.guide(item)
@@ -16790,6 +16971,11 @@ function Visuals2D.createColorButton(page, text, key)
 	label.TextXAlignment = Enum.TextXAlignment.Left
 	Theme.label(label, 14, Theme.Sub)
 	label.Parent = row
+	Theme.fitRow(row, label, 0, function() return 26 end, function(inline, _, _, width)
+		local h = inline and 18 or math.max(18, math.ceil(Theme.textSize(label, math.max(1, width - 34)).Y))
+		label.Size = UDim2.new(1, -34, 0, h)
+		Theme.fitSize(row, h)
+	end)
 
 	local swatch = Instance.new("TextButton")
 	swatch.AnchorPoint = Vector2.new(1, 0.5)
@@ -18625,6 +18811,7 @@ function Theme.groupColumns(page)
 		layout.Parent = col
 		cols[i] = { frame = col, order = 0 }
 	end
+	Theme.columnLayouts = Theme.columnLayouts or setmetatable({}, { __mode = "k" })
 	local function relayout()
 		local scale = math.max(WindowScale.Scale, 0.01)
 		local left, right = cols[1].frame, cols[2].frame
@@ -18642,6 +18829,7 @@ function Theme.groupColumns(page)
 	end
 	row:GetPropertyChangedSignal("AbsoluteSize"):Connect(relayout)
 	cols[1].frame:GetPropertyChangedSignal("AbsoluteSize"):Connect(relayout)
+	Theme.columnLayouts[row] = relayout
 	relayout()
 	return cols[1], cols[2]
 end
@@ -18676,7 +18864,8 @@ function Theme.groupBox(page, column, title)
 	head.BackgroundTransparency = 1
 	head.Text = title
 	head.TextXAlignment = Enum.TextXAlignment.Left
-	head.TextTruncate = Enum.TextTruncate.AtEnd
+	head.TextWrapped = true
+	head.AutomaticSize = Enum.AutomaticSize.Y
 	Theme.label(head, 15, Theme.Text)
 	head.Parent = box
 	local split = Instance.new("Frame")
@@ -18701,6 +18890,13 @@ function Theme.groupBox(page, column, title)
 	local pad = Instance.new("UIPadding")
 	pad.PaddingLeft = UDim.new(0, 8); pad.PaddingRight = UDim.new(0, 8); pad.PaddingBottom = UDim.new(0, 8)
 	pad.Parent = inner
+	local function placeHead()
+		local h = math.max(18, math.ceil(head.AbsoluteSize.Y / math.max(WindowScale.Scale, 0.01)))
+		split.Position = UDim2.fromOffset(8, h + 4)
+		inner.Position = UDim2.fromOffset(0, h + 9)
+	end
+	head:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeHead)
+	placeHead()
 	inner.ChildAdded:Connect(function(child) task.defer(Theme.rowHover, child) end)
 	return setmetatable({ frame = inner, order = 0, title = head, box = box, base = rawget(page, "base") or page }, { __index = page })
 end
@@ -18769,6 +18965,20 @@ function Theme.boxPage(page)
 	end
 	table.insert(page.refreshers, syncBoxes)
 	syncBoxes()
+	page.boxState = { groups = groups, row = left.frame.Parent, sync = syncBoxes }
+end
+
+function Theme.unboxPage(page)
+	local st = page.boxState
+	if not st then return end
+	page.boxState = nil
+	for _, g in ipairs(st.groups) do
+		g.section.Parent = page.frame
+		for _, item in ipairs(g.items) do item.Parent = page.frame end
+	end
+	st.row:Destroy()
+	local i = table.find(page.refreshers, st.sync)
+	if i then table.remove(page.refreshers, i) end
 end
 
 function Theme.note(page, text, color)
@@ -18910,7 +19120,7 @@ do
 	local layoutNote = Theme.note(layoutBox, "", Theme.Sub)
 	register(function()
 		layoutNote.Text = (Config.UILayout == "List" and "One scrolling list per tab, options from top to bottom."
-			or "Busy tabs are split into boxes side by side.") .. " Applies the next time you run Logic."
+			or "Busy tabs are split into boxes side by side.")
 	end, p)
 	local help = Theme.groupBox(root, right, "Quick Help")
 	for _, tip in ipairs({
@@ -18990,6 +19200,31 @@ do
 	local session = Theme.groupBox(root, right, "End Session")
 	Theme.note(session, "Closes Logic in this game. Run the script again to bring it back.", Theme.Sub)
 	createButton(session, "Unload Script", Theme.Off, selfDestruct)
+	local remove = Theme.groupBox(root, right, "Uninstall")
+	Theme.note(remove, "Removes Logic completely: closes it, deletes every config, game config, saved login and setting from this PC, and removes everything it drew on screen.", Theme.Sub)
+	local armed = false
+	Theme.uninstallButton = createButton(remove, "Uninstall Logic", Theme.Off, function()
+		if not armed then
+			armed = true
+			local btn = Theme.uninstallButton
+			if btn then btn.Text = "Click again to uninstall" end
+			task.delay(4, function()
+				armed = false
+				if btn and btn.Parent then btn.Text = "Uninstall Logic" end
+			end)
+			return
+		end
+		Auth.wipe = true
+		pcall(Theme.wipeFiles)
+		Theme.alertOpen = false
+		selfDestruct()
+		pcall(Theme.wipeFiles)
+		if Theme.notifyGui then pcall(function() Theme.notifyGui:Destroy() end) end
+		local gui = Gui
+		for _, child in ipairs(gui:GetChildren()) do
+			if child:GetAttribute(Theme.instTag) == Theme.runId then pcall(function() child:Destroy() end) end
+		end
+	end)
 
 	bind(Screen:GetAttributeChangedSignal(Theme.killTag), function()
 		if Screen:GetAttribute(Theme.killTag) then selfDestruct() end
@@ -20379,12 +20614,30 @@ do
 	register(updateSummary, p)
 	refreshFiles()
 end
-for _, catName in ipairs({ "Aim", "Visuals", "Misc" }) do
-	local cat = Categories[catName]
-	if cat then
-		for _, name in ipairs(cat.list) do Theme.boxPage(cat.pages[name]) end
+function Theme.applyLayout()
+	Theme.layoutApplied = Config.UILayout
+	for _, catName in ipairs({ "Aim", "Visuals", "Misc" }) do
+		local cat = Categories[catName]
+		if cat then
+			for _, name in ipairs(cat.list) do
+				local page = cat.pages[name]
+				if Config.UILayout == "List" then
+					Theme.unboxPage(page)
+				elseif not page.boxState then
+					Theme.boxPage(page)
+				end
+			end
+		end
 	end
+	for row, relayout in pairs(Theme.columnLayouts or {}) do
+		if row.Parent then relayout() end
+	end
+	UIDirty = true
 end
+Theme.applyLayout()
+register(function()
+	if Theme.layoutApplied ~= Config.UILayout then Theme.applyLayout() end
+end)
 Categories[SET].active = "General Interface"
 
 register(function()
