@@ -539,6 +539,20 @@ local Config = {
 	WindowOpacity = 0.95,
 	CPUMode = "Auto",
 	ShowDescriptions = false,
+	UIAnim = true,
+	UIAnimSpeed = "Normal",
+	UIAnimLogin = true,
+	UIAnimLoading = true,
+	UIAnimWindow = true,
+	UIAnimMinimize = true,
+	UIAnimCategory = true,
+	UIAnimTab = true,
+	UIAnimToggle = true,
+	UIAnimSlider = true,
+	UIAnimDropdown = true,
+	UIAnimHover = true,
+	UIAnimMenu = true,
+	UIAnimNotify = true,
 }
 local Defaults = table.clone(Config)
 
@@ -1920,7 +1934,14 @@ function Theme.paintTab(btn, selected)
 			end
 		end
 		local cap = btn:FindFirstChild("Cap")
-		if cap then cap.Visible = selected end
+		if cap then
+			local was = cap.Visible
+			cap.Visible = selected
+			if selected and not was and not Theme.snap and Theme.animOn("UIAnimCategory") then
+				cap.Size = UDim2.new(0, 0, 0, 2)
+				Theme.tween(cap, 0.3, { Size = UDim2.new(1, -8, 0, 2) })
+			end
+		end
 		local stroke = btn:FindFirstChildOfClass("UIStroke")
 		if stroke then stroke.Color = selected and Theme.Border or (hover and Theme.Hover or Theme.TabBorder) end
 	end
@@ -1974,6 +1995,12 @@ end
 
 function Theme.paintCheck(box, fill, on)
 	box.BackgroundColor3 = Theme.Border
+	local was = fill:GetAttribute("CheckOn")
+	fill:SetAttribute("CheckOn", on)
+	if was == nil then
+		fill:SetAttribute("BaseSize", fill.Size)
+		fill:SetAttribute("BasePos", fill.Position)
+	end
 	fill.BackgroundColor3 = on and Color3.new(1, 1, 1) or Theme.Elem
 	local gradient = fill:FindFirstChild("CheckGradient")
 	if on and not gradient then
@@ -1988,6 +2015,21 @@ function Theme.paintCheck(box, fill, on)
 		gradient.Parent = fill
 	end
 	if gradient then gradient.Enabled = on end
+	if was ~= nil and was ~= on and not Theme.snap and Theme.animOn("UIAnimToggle") then
+		local size, pos = fill:GetAttribute("BaseSize"), fill:GetAttribute("BasePos")
+		if typeof(size) == "UDim2" and typeof(pos) == "UDim2" then
+			if on then
+				local w, h = size.X.Offset, size.Y.Offset
+				fill.Size = UDim2.fromOffset(math.max(2, math.floor(w * 0.3)), math.max(2, math.floor(h * 0.3)))
+				fill.Position = UDim2.fromOffset(pos.X.Offset + math.floor(w * 0.35), pos.Y.Offset + math.floor(h * 0.35))
+				Theme.tween(fill, 0.2, { Size = size, Position = pos })
+			else
+				fill.Size, fill.Position = size, pos
+				fill.BackgroundColor3 = Theme.Sub
+				Theme.tween(fill, 0.2, { BackgroundColor3 = Theme.Elem }, Enum.EasingStyle.Quad)
+			end
+		end
+	end
 end
 
 Theme.instTag = "HGInstance"
@@ -2155,6 +2197,650 @@ do
 	end
 end
 
+Theme.globalKeys = {
+	CPUMode = true, UIAnim = true, UIAnimSpeed = true, UIAnimLogin = true, UIAnimLoading = true, UIAnimWindow = true,
+	UIAnimMinimize = true, UIAnimCategory = true, UIAnimTab = true, UIAnimToggle = true, UIAnimSlider = true,
+	UIAnimDropdown = true, UIAnimHover = true, UIAnimMenu = true, UIAnimNotify = true,
+}
+Theme.animSpeeds = { Fast = 0.6, Normal = 1, Relaxed = 1.5 }
+Theme.prefsPath = "Logic/Interface.json"
+Theme.boot = { setupDone = false, pending = false, hold = true, queue = {} }
+Theme.animState = setmetatable({}, { __mode = "k" })
+Theme.fillTargets = setmetatable({}, { __mode = "k" })
+Theme.fillTweens = setmetatable({}, { __mode = "k" })
+
+function Theme.animOn(key)
+	if Config.UIAnim == false then return false end
+	return key == nil or Config[key] ~= false
+end
+
+function Theme.animTime(t)
+	return t * (Theme.animSpeeds[Config.UIAnimSpeed] or 1)
+end
+
+function Theme.tween(obj, t, props, style, direction)
+	local tw = TweenService:Create(obj, TweenInfo.new(Theme.animTime(t), style or Enum.EasingStyle.Quint,
+		direction or Enum.EasingDirection.Out), props)
+	tw:Play()
+	return tw
+end
+
+function Theme.prefsLoad()
+	if type(readfile) ~= "function" then return end
+	local ok, raw = pcall(readfile, Theme.prefsPath)
+	if not ok or type(raw) ~= "string" then return end
+	local okJson, data = pcall(function() return game:GetService("HttpService"):JSONDecode(raw) end)
+	if not okJson or type(data) ~= "table" then return end
+	Theme.boot.setupDone = data.setupDone == true
+	if type(data.values) == "table" then
+		for k, v in pairs(data.values) do
+			if Theme.globalKeys[k] and Defaults[k] ~= nil and type(v) == type(Defaults[k]) then Config[k] = v end
+		end
+	end
+	if not Perf.Profiles[Config.CPUMode] then Config.CPUMode = "Auto" end
+	if not Theme.animSpeeds[Config.UIAnimSpeed] then Config.UIAnimSpeed = "Normal" end
+	Theme.prefsLast = raw
+end
+
+function Theme.prefsSave()
+	if type(writefile) ~= "function" or Auth.wipe then return end
+	local values = {}
+	for k in pairs(Theme.globalKeys) do values[k] = Config[k] end
+	local ok, raw = pcall(function()
+		return game:GetService("HttpService"):JSONEncode({ setupDone = Theme.boot.setupDone, values = values })
+	end)
+	if not ok or raw == Theme.prefsLast then return end
+	Theme.prefsLast = raw
+	pcall(makefolder, "Logic")
+	pcall(writefile, Theme.prefsPath, raw)
+end
+
+function Theme.animCancel(target)
+	local st = Theme.animState[target]
+	if not st then return end
+	Theme.animState[target] = nil
+	for _, tw in ipairs(st.tweens) do tw:Cancel() end
+	st.finish(true)
+end
+
+function Theme.fadeWrap(target)
+	local holder = target.Parent
+	if not holder or not holder:IsA("GuiBase2d") then return nil end
+	local okGroup, group = pcall(Instance.new, "CanvasGroup")
+	if not okGroup or not group then return nil end
+	local tp, ts = target.AbsolutePosition, target.AbsoluteSize
+	local x0, y0, x1, y1 = tp.X, tp.Y, tp.X + ts.X, tp.Y + ts.Y
+	for _, child in ipairs(target:GetChildren()) do
+		if child:IsA("GuiObject") and child.Visible then
+			local cp, cs = child.AbsolutePosition, child.AbsoluteSize
+			x0, y0 = math.min(x0, cp.X), math.min(y0, cp.Y)
+			x1, y1 = math.max(x1, cp.X + cs.X), math.max(y1, cp.Y + cs.Y)
+		end
+	end
+	local origin = holder.AbsolutePosition
+	group.Name = "Fade"
+	group.BackgroundTransparency = 1
+	group.BorderSizePixel = 0
+	group.Active = false
+	group.AnchorPoint = Vector2.new(0.5, 0.5)
+	group.Size = UDim2.fromOffset(x1 - x0, y1 - y0)
+	group.Position = UDim2.fromOffset((x0 + x1) / 2 - origin.X, (y0 + y1) / 2 - origin.Y)
+	group.ZIndex = target.ZIndex
+	local scale = Instance.new("UIScale")
+	scale.Parent = group
+	group.Parent = holder
+	local savedPos, savedAnchor = target.Position, target.AnchorPoint
+	target.AnchorPoint = Vector2.new(0, 0)
+	target.Position = UDim2.fromOffset(tp.X - x0, tp.Y - y0)
+	target.Parent = group
+	return group, scale, function()
+		if target.Parent == group then
+			target.Parent = holder
+			target.AnchorPoint = savedAnchor
+			target.Position = savedPos
+		end
+		group:Destroy()
+	end
+end
+
+function Theme.animShow(target, key, opts)
+	opts = opts or {}
+	Theme.animCancel(target)
+	target.Visible = true
+	local group, scale, restore
+	if Theme.animOn(key) then group, scale, restore = Theme.fadeWrap(target) end
+	if not group then
+		if opts.done then opts.done() end
+		return
+	end
+	local base = group.Position
+	group.GroupTransparency = 1
+	scale.Scale = opts.scale or 0.965
+	group.Position = base + UDim2.fromOffset(opts.dx or 0, opts.rise or 8)
+	local t = opts.time or 0.26
+	local st = { tweens = {} }
+	st.finish = function()
+		restore()
+		if opts.done then opts.done() end
+	end
+	Theme.animState[target] = st
+	st.tweens[1] = Theme.tween(group, t, { GroupTransparency = 0, Position = base })
+	st.tweens[2] = Theme.tween(scale, t, { Scale = 1 })
+	st.tweens[1].Completed:Connect(function(state)
+		if state == Enum.PlaybackState.Completed and Theme.animState[target] == st then
+			Theme.animState[target] = nil
+			st.finish()
+		end
+	end)
+end
+
+function Theme.animHide(target, key, opts)
+	opts = opts or {}
+	Theme.animCancel(target)
+	local group, scale, restore
+	if target.Visible and Theme.animOn(key) then group, scale, restore = Theme.fadeWrap(target) end
+	if not group then
+		target.Visible = false
+		if opts.done then opts.done() end
+		return
+	end
+	local t = opts.time or 0.16
+	local st = { tweens = {} }
+	st.finish = function(cancelled)
+		if not cancelled then target.Visible = false end
+		restore()
+		if not cancelled and opts.done then opts.done() end
+	end
+	Theme.animState[target] = st
+	st.tweens[1] = Theme.tween(group, t, { GroupTransparency = 1, Position = group.Position + UDim2.fromOffset(opts.dx or 0, opts.rise or 4) },
+		Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+	st.tweens[2] = Theme.tween(scale, t, { Scale = opts.scale or 0.975 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+	st.tweens[1].Completed:Connect(function(state)
+		if state == Enum.PlaybackState.Completed and Theme.animState[target] == st then
+			Theme.animState[target] = nil
+			st.finish(false)
+		end
+	end)
+end
+
+function Theme.popIn(frame, from, key)
+	if not frame or not Theme.animOn(key or "UIAnimMenu") then return end
+	local s = frame:FindFirstChild("PopScale")
+	if not s then
+		s = Instance.new("UIScale")
+		s.Name = "PopScale"
+		s.Parent = frame
+	end
+	s.Scale = from or 0.94
+	Theme.tween(s, 0.18, { Scale = 1 })
+end
+
+function Theme.slideFill(fill, size)
+	local last = Theme.fillTargets[fill]
+	if last == size then return end
+	Theme.fillTargets[fill] = size
+	local running = Theme.fillTweens[fill]
+	if running then
+		running:Cancel()
+		Theme.fillTweens[fill] = nil
+	end
+	if last == nil or Theme.snap or DragSlider ~= nil or not Theme.animOn("UIAnimSlider") then
+		fill.Size = size
+		return
+	end
+	Theme.fillTweens[fill] = Theme.tween(fill, 0.22, { Size = size })
+end
+
+function Theme.bootText(value, size, color, align)
+	local t = Instance.new("TextLabel")
+	t.Size = UDim2.new(1, 0, 0, 0)
+	t.AutomaticSize = Enum.AutomaticSize.Y
+	t.BackgroundTransparency = 1
+	t.TextWrapped = true
+	t.TextXAlignment = align or Enum.TextXAlignment.Left
+	t.Text = value
+	Theme.label(t, size or 15, color or Theme.Text)
+	t.ZIndex = 55
+	return t
+end
+
+function Theme.bootCard(overlay, title, boxTitle, width)
+	local function frame(props, parent)
+		local f = Instance.new("Frame")
+		f.BorderSizePixel = 0
+		for k, v in pairs(props) do f[k] = v end
+		f.Parent = parent
+		return f
+	end
+	local card = frame({ Name = "Card", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(width, 160), BackgroundColor3 = Theme.Window, Active = true, ZIndex = 51, Visible = false }, overlay)
+	local accent = frame({ Position = UDim2.fromOffset(1, 1), Size = UDim2.new(1, -2, 1, -2), BackgroundColor3 = Theme.Title, ZIndex = 51 }, card)
+	local body = frame({ Position = UDim2.fromOffset(1, 1), Size = UDim2.new(1, -2, 1, -2), BackgroundColor3 = Theme.Body, ZIndex = 51 }, accent)
+	local head = Instance.new("TextLabel")
+	head.Position = UDim2.fromOffset(8, 0)
+	head.Size = UDim2.new(1, -16, 0, 24)
+	head.BackgroundTransparency = 1
+	head.Text = title
+	head.TextXAlignment = Enum.TextXAlignment.Left
+	Theme.label(head, 17, Theme.TitleText)
+	head.ZIndex = 52
+	head.Parent = body
+	local frameBox = frame({ Position = UDim2.fromOffset(1, 24), Size = UDim2.new(1, -2, 1, -25), BackgroundTransparency = 1, ZIndex = 52 }, body)
+	Theme.border(frameBox, Theme.FrameLine)
+	local well = frame({ Position = UDim2.fromOffset(6, 29), Size = UDim2.new(1, -12, 1, -35), BackgroundColor3 = Theme.Well, ZIndex = 52 }, body)
+	Theme.border(well, Theme.WellLine)
+	local box = frame({ Position = UDim2.fromOffset(14, 37), Size = UDim2.new(1, -28, 1, -51), BackgroundColor3 = Theme.Panel, ZIndex = 53 }, body)
+	Theme.border(box, Theme.Border)
+	frame({ Size = UDim2.new(1, 0, 0, 1), BackgroundColor3 = Theme.Section, ZIndex = 55 }, box)
+	frame({ Position = UDim2.fromOffset(0, 1), Size = UDim2.new(1, 0, 0, 1), BackgroundColor3 = Theme.SectionShade, ZIndex = 55 }, box)
+	local boxHead = Instance.new("TextLabel")
+	boxHead.Position = UDim2.fromOffset(8, 4)
+	boxHead.Size = UDim2.new(1, -16, 0, 18)
+	boxHead.BackgroundTransparency = 1
+	boxHead.Text = boxTitle
+	boxHead.TextXAlignment = Enum.TextXAlignment.Left
+	Theme.label(boxHead, 15, Theme.Text)
+	boxHead.ZIndex = 55
+	boxHead.Parent = box
+	local content = frame({ Position = UDim2.fromOffset(8, 26), Size = UDim2.new(1, -16, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, ZIndex = 54 }, box)
+	local layout = Instance.new("UIListLayout")
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Padding = UDim.new(0, 4)
+	layout.Parent = content
+	local order = 0
+	local function add(inst)
+		order += 1
+		inst.LayoutOrder = order
+		inst.Parent = content
+		return inst
+	end
+	local function fit()
+		card.Size = UDim2.fromOffset(width, math.ceil(layout.AbsoluteContentSize.Y) + 26 + 10 + 37 + 14 + 4)
+	end
+	layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(fit)
+	fit()
+	return card, add, head
+end
+
+function Theme.bootBackdrop(overlay, key)
+	if overlay.Visible then return end
+	overlay.Visible = true
+	if Theme.animOn(key) then
+		overlay.BackgroundTransparency = 1
+		Theme.tween(overlay, 0.35, { BackgroundTransparency = 0.35 }, Enum.EasingStyle.Quad)
+	else
+		overlay.BackgroundTransparency = 0.35
+	end
+end
+
+function Theme.bootReveal(overlay, card)
+	if not Theme.animOn("UIAnimLogin") then return end
+	overlay.BackgroundTransparency = 1
+	Theme.tween(overlay, 0.4, { BackgroundTransparency = 0.35 }, Enum.EasingStyle.Quad)
+	Theme.animShow(card, "UIAnimLogin", { time = 0.42, rise = 14, scale = 0.955 })
+end
+
+function Theme.bootSwap(overlay, fromCard, toCard, key, ready)
+	local function enter()
+		Theme.animShow(toCard, key, { time = 0.34, dx = 26, rise = 0, scale = 0.985, done = ready })
+	end
+	if fromCard and fromCard.Parent and fromCard.Visible and overlay.Visible then
+		Theme.animHide(fromCard, key, { time = 0.18, dx = -26, rise = 0, scale = 0.985, done = enter })
+	else
+		if fromCard and fromCard.Parent then fromCard.Visible = false end
+		Theme.bootBackdrop(overlay, key)
+		enter()
+	end
+end
+
+function Theme.bootAfterLogin(overlay, card, user)
+	local B = Theme.boot
+	B.pending = true
+	B.overlay = overlay
+	if not B.setupDone then
+		Theme.bootSetup(overlay, card, user)
+	else
+		Theme.bootLoading(overlay, card)
+	end
+end
+
+function Theme.bootSetup(overlay, loginCard, user)
+	local B = Theme.boot
+	local choice = { anim = Config.UIAnim ~= false, cpu = Perf.Profiles[Config.CPUMode] and Config.CPUMode or "Auto" }
+	local card, add = Theme.bootCard(overlay, "Logic - Setup", "Welcome", 304)
+	add(Theme.bootText("Welcome to Logic", 17, Theme.TitleText))
+	add(Theme.bootText("Signed in as " .. tostring(user or LocalPlayer.Name)
+		.. ". Choose how Logic should run; you can change both any time in Settings > General.", 13, Theme.Sub))
+	local function header(text)
+		local holder = Instance.new("Frame")
+		holder.Size = UDim2.new(1, 0, 0, 24)
+		holder.BackgroundTransparency = 1
+		for n, color in ipairs({ Theme.Section, Theme.SectionShade }) do
+			local line = Instance.new("Frame")
+			line.Position = UDim2.fromOffset(0, 4 + n)
+			line.Size = UDim2.new(1, 0, 0, 1)
+			line.BackgroundColor3 = color
+			line.BorderSizePixel = 0
+			line.ZIndex = 55
+			line.Parent = holder
+		end
+		local l = Instance.new("TextLabel")
+		l.AnchorPoint = Vector2.new(0, 1)
+		l.Position = UDim2.fromScale(0, 1)
+		l.Size = UDim2.new(1, 0, 0, 16)
+		l.BackgroundTransparency = 1
+		l.Text = text
+		l.TextXAlignment = Enum.TextXAlignment.Left
+		Theme.label(l, 15, Theme.Text)
+		l.ZIndex = 55
+		l.Parent = holder
+		add(holder)
+	end
+	local function text(parent, value, size, color, y)
+		local t = Instance.new("TextLabel")
+		t.Position = UDim2.fromOffset(22, y)
+		t.Size = UDim2.new(1, -26, 0, 15)
+		t.BackgroundTransparency = 1
+		t.Text = value
+		t.TextXAlignment = Enum.TextXAlignment.Left
+		t.TextTruncate = Enum.TextTruncate.AtEnd
+		Theme.label(t, size, color)
+		t.ZIndex = 57
+		t.Parent = parent
+		return t
+	end
+
+	header("Animations")
+	local animRow = Instance.new("TextButton")
+	animRow.Size = UDim2.new(1, 0, 0, 32)
+	animRow.BackgroundTransparency = 1
+	animRow.BorderSizePixel = 0
+	animRow.AutoButtonColor = false
+	animRow.Selectable = false
+	animRow.Text = ""
+	animRow.ZIndex = 56
+	add(animRow)
+	local checkBox = Instance.new("Frame")
+	checkBox.Position = UDim2.fromOffset(2, 3)
+	checkBox.Size = UDim2.fromOffset(12, 12)
+	checkBox.BorderSizePixel = 0
+	checkBox.ZIndex = 57
+	checkBox.Parent = animRow
+	local checkFill = Instance.new("Frame")
+	checkFill.Position = UDim2.fromOffset(1, 1)
+	checkFill.Size = UDim2.fromOffset(10, 10)
+	checkFill.BorderSizePixel = 0
+	checkFill.ZIndex = 58
+	checkFill.Parent = checkBox
+	text(animRow, "Enable animations", 15, Theme.Text, 1)
+	text(animRow, "Subtle motion for menus, tabs and popups.", 13, Theme.Sub, 16)
+	Theme.paintCheck(checkBox, checkFill, choice.anim)
+	animRow.MouseButton1Click:Connect(function()
+		choice.anim = not choice.anim
+		Config.UIAnim = choice.anim
+		Theme.paintCheck(checkBox, checkFill, choice.anim)
+	end)
+
+	header("Performance Mode")
+	local rows = {}
+	local function paintRows()
+		for _, r in ipairs(rows) do
+			local on = choice.cpu == r.mode
+			r.stroke.Color = on and Theme.SliderTop or (r.hover and Theme.Hover or Theme.Border)
+			r.ring.Color = on and Theme.Text or Theme.Sub
+			r.dot.Visible = on
+			r.button.BackgroundColor3 = (on or r.hover) and Theme.Elem or Theme.Panel
+		end
+	end
+	for _, spec in ipairs({
+		{ "Auto", "Adjusts itself to keep your FPS smooth.", true },
+		{ "Low CPU", "Fewest visual refreshes, for slow PCs." },
+		{ "Medium CPU", "Balanced refresh rate for most PCs." },
+		{ "High CPU", "Smoothest visuals, for fast PCs." },
+	}) do
+		local button = Instance.new("TextButton")
+		button.Size = UDim2.new(1, 0, 0, 34)
+		button.BackgroundColor3 = Theme.Panel
+		button.BorderSizePixel = 0
+		button.AutoButtonColor = false
+		button.Selectable = false
+		button.Text = ""
+		button.ZIndex = 56
+		add(button)
+		Instance.new("UICorner", button).CornerRadius = Theme.Round
+		local stroke = Theme.border(button, Theme.Border)
+		local ringFrame = Instance.new("Frame")
+		ringFrame.AnchorPoint = Vector2.new(0, 0.5)
+		ringFrame.Position = UDim2.new(0, 7, 0.5, 0)
+		ringFrame.Size = UDim2.fromOffset(10, 10)
+		ringFrame.BackgroundTransparency = 1
+		ringFrame.ZIndex = 57
+		ringFrame.Parent = button
+		Instance.new("UICorner", ringFrame).CornerRadius = UDim.new(1, 0)
+		local ring = Instance.new("UIStroke")
+		ring.Thickness = 1
+		ring.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+		ring.Parent = ringFrame
+		local dot = Instance.new("Frame")
+		dot.AnchorPoint = Vector2.new(0.5, 0.5)
+		dot.Position = UDim2.fromScale(0.5, 0.5)
+		dot.Size = UDim2.fromOffset(4, 4)
+		dot.BackgroundColor3 = Theme.Text
+		dot.BorderSizePixel = 0
+		dot.ZIndex = 58
+		dot.Parent = ringFrame
+		Instance.new("UICorner", dot).CornerRadius = UDim.new(1, 0)
+		text(button, spec[1], 15, Theme.Text, 2)
+		text(button, spec[2], 13, Theme.Sub, 17)
+		if spec[3] then
+			local pill = Instance.new("TextLabel")
+			pill.AnchorPoint = Vector2.new(1, 0)
+			pill.Position = UDim2.new(1, -6, 0, 4)
+			pill.Size = UDim2.fromOffset(0, 14)
+			pill.AutomaticSize = Enum.AutomaticSize.X
+			pill.BackgroundColor3 = Theme.Well
+			pill.BorderSizePixel = 0
+			pill.Text = "Recommended"
+			Theme.label(pill, 12, Theme.Sub)
+			pill.ZIndex = 58
+			pill.Parent = button
+			Instance.new("UICorner", pill).CornerRadius = Theme.Round
+			Theme.border(pill, Theme.Border)
+			local pillPad = Instance.new("UIPadding")
+			pillPad.PaddingLeft = UDim.new(0, 5)
+			pillPad.PaddingRight = UDim.new(0, 5)
+			pillPad.Parent = pill
+		end
+		local r = { mode = spec[1], button = button, stroke = stroke, ring = ring, dot = dot, hover = false }
+		table.insert(rows, r)
+		button.MouseEnter:Connect(function() r.hover = true; paintRows() end)
+		button.MouseLeave:Connect(function() r.hover = false; paintRows() end)
+		button.MouseButton1Click:Connect(function()
+			choice.cpu = r.mode
+			paintRows()
+			Theme.popIn(dot, 0.4, "UIAnimToggle")
+		end)
+	end
+	paintRows()
+
+	local gap = Instance.new("Frame")
+	gap.Size = UDim2.new(1, 0, 0, 6)
+	gap.BackgroundTransparency = 1
+	add(gap)
+	local go = Instance.new("TextButton")
+	go.Size = UDim2.new(1, 0, 0, 22)
+	go.BackgroundColor3 = Theme.Elem
+	go.BorderSizePixel = 0
+	go.AutoButtonColor = false
+	go.Selectable = false
+	go.Text = "Continue"
+	go.ZIndex = 56
+	Theme.label(go, 15, Theme.Text)
+	add(go)
+	Instance.new("UICorner", go).CornerRadius = Theme.Round
+	local goStroke = Theme.border(go, Theme.Accent)
+	local function goHover(on)
+		local props = { BackgroundColor3 = on and Theme.Panel or Theme.Elem }
+		if Theme.animOn("UIAnimHover") then
+			Theme.tween(go, 0.14, props, Enum.EasingStyle.Quad)
+			Theme.tween(goStroke, 0.14, { Color = on and Theme.SliderTop or Theme.Accent }, Enum.EasingStyle.Quad)
+		else
+			go.BackgroundColor3 = props.BackgroundColor3
+			goStroke.Color = on and Theme.SliderTop or Theme.Accent
+		end
+	end
+	go.MouseEnter:Connect(function() goHover(true) end)
+	go.MouseLeave:Connect(function() goHover(false) end)
+	local leaving = false
+	go.MouseButton1Click:Connect(function()
+		if leaving then return end
+		leaving = true
+		Config.UIAnim = choice.anim
+		Config.CPUMode = choice.cpu
+		B.setupDone = true
+		Theme.prefsSave()
+		Theme.bootLoading(overlay, card)
+	end)
+
+	Theme.bootSwap(overlay, loginCard, card, "UIAnimLogin")
+end
+
+function Theme.bootLoading(overlay, fromCard)
+	local B = Theme.boot
+	if not Theme.animOn("UIAnimLoading") then
+		B.loading = nil
+		B.pending = false
+		if overlay.Visible and fromCard and fromCard.Parent and fromCard.Visible and Theme.animOn("UIAnimLogin") then
+			Theme.tween(overlay, 0.22, { BackgroundTransparency = 1 }, Enum.EasingStyle.Quad)
+			Theme.animHide(fromCard, "UIAnimLogin", { time = 0.18, done = function() overlay:Destroy() end })
+		else
+			overlay:Destroy()
+		end
+		return
+	end
+	B.pending = true
+	local card, add = Theme.bootCard(overlay, "Logic", "Loading", 280)
+	local mark = Theme.bootText("Logic", 30, Theme.TitleText, Enum.TextXAlignment.Center)
+	mark.AutomaticSize = Enum.AutomaticSize.None
+	mark.Size = UDim2.new(1, 0, 0, 32)
+	add(mark)
+	add(Theme.bootText("Preparing your interface", 13, Theme.Sub, Enum.TextXAlignment.Center))
+	local gap = Instance.new("Frame")
+	gap.Size = UDim2.new(1, 0, 0, 6)
+	gap.BackgroundTransparency = 1
+	add(gap)
+	local track = Instance.new("Frame")
+	track.Size = UDim2.new(1, 0, 0, 4)
+	track.BackgroundColor3 = Theme.Elem
+	track.BorderSizePixel = 0
+	track.ZIndex = 55
+	add(track)
+	Theme.border(track, Theme.Border)
+	local fill = Instance.new("Frame")
+	fill.Size = UDim2.fromScale(0, 1)
+	fill.BackgroundColor3 = Color3.new(1, 1, 1)
+	fill.BorderSizePixel = 0
+	fill.ZIndex = 56
+	fill.Parent = track
+	local shine = Instance.new("UIGradient")
+	shine.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Theme.Accent),
+		ColorSequenceKeypoint.new(0.4, Theme.Accent),
+		ColorSequenceKeypoint.new(0.5, Theme.Text),
+		ColorSequenceKeypoint.new(0.6, Theme.Accent),
+		ColorSequenceKeypoint.new(1, Theme.Accent),
+	})
+	shine.Parent = fill
+	local row = Instance.new("Frame")
+	row.Size = UDim2.new(1, 0, 0, 16)
+	row.BackgroundTransparency = 1
+	add(row)
+	local status = Instance.new("TextLabel")
+	status.Size = UDim2.new(1, -44, 1, 0)
+	status.BackgroundTransparency = 1
+	status.Text = "Signing in..."
+	status.TextXAlignment = Enum.TextXAlignment.Left
+	status.TextTruncate = Enum.TextTruncate.AtEnd
+	Theme.label(status, 13, Theme.Sub)
+	status.ZIndex = 55
+	status.Parent = row
+	local percent = Instance.new("TextLabel")
+	percent.AnchorPoint = Vector2.new(1, 0)
+	percent.Position = UDim2.fromScale(1, 0)
+	percent.Size = UDim2.new(0, 44, 1, 0)
+	percent.BackgroundTransparency = 1
+	percent.Text = "0%"
+	percent.TextXAlignment = Enum.TextXAlignment.Right
+	Theme.label(percent, 13, Theme.Text)
+	percent.ZIndex = 55
+	percent.Parent = row
+	local L = { card = card, fill = fill, status = status, percent = percent, target = 0.06, shown = 0 }
+	B.loading = L
+	L.conn = RunService.Heartbeat:Connect(function(dt)
+		if not card.Parent then
+			L.conn:Disconnect()
+			return
+		end
+		local goal = L.target
+		if L.shown < goal then
+			L.shown = math.min(goal, L.shown + math.max((goal - L.shown) * math.min(1, dt * 7), dt * 0.12))
+		elseif goal < 1 and L.shown < math.min(0.96, goal + 0.06) then
+			L.shown += dt * 0.025
+		end
+		fill.Size = UDim2.fromScale(math.clamp(L.shown, 0, 1), 1)
+		percent.Text = tostring(math.floor(math.clamp(L.shown, 0, 1) * 100 + 0.5)) .. "%"
+		shine.Offset = Vector2.new((os.clock() * 0.9) % 2 - 1, 0)
+	end)
+	Theme.bootSwap(overlay, fromCard, card, "UIAnimLoading", function() B.pending = false end)
+end
+
+function Theme.loadStep(progress, text)
+	local L = Theme.boot.loading
+	if not L or not L.card.Parent then return end
+	L.target = math.max(L.target, progress)
+	if text then L.status.Text = text end
+	task.wait()
+end
+
+function Theme.bootFinish()
+	local B = Theme.boot
+	local L = B.loading
+	local function open()
+		B.loading = nil
+		B.hold = false
+		if Screen.Parent and not Auth.invalid and Theme.windowToggle then Theme.windowToggle(true) end
+		local queued = B.queue
+		B.queue = {}
+		for _, n in ipairs(queued) do Theme.notify(n[1], n[2], n[3]) end
+	end
+	if L and L.card.Parent then
+		L.target = math.max(L.target, 0.93)
+		L.status.Text = "Loading your game config..."
+		local started = os.clock()
+		while not B.configReady and os.clock() - started < 4 and Screen.Parent do task.wait(0.05) end
+		L.target = 1
+		L.status.Text = "Ready"
+		started = os.clock()
+		while L.shown < 0.999 and os.clock() - started < 1.5 and Screen.Parent do task.wait() end
+		task.wait(Theme.animTime(0.15))
+		if L.conn then L.conn:Disconnect() end
+		local overlay = B.overlay
+		if overlay and overlay.Parent and Theme.animOn("UIAnimLoading") then
+			Theme.tween(overlay, 0.3, { BackgroundTransparency = 1 }, Enum.EasingStyle.Quad)
+			Theme.animHide(L.card, "UIAnimLoading", { time = 0.2, rise = -8, scale = 0.98, done = function()
+				overlay:Destroy()
+				open()
+			end })
+			return
+		end
+	end
+	if B.overlay and B.overlay.Parent then B.overlay:Destroy() end
+	open()
+end
+
+Theme.prefsLoad()
+
 function Theme.notifyHost()
 	local host = Theme.notifyGui
 	if host and host.Parent then return host end
@@ -2295,6 +2981,10 @@ end
 
 function Theme.notify(title, message, opts)
 	opts = opts or {}
+	if Theme.boot.hold then
+		table.insert(Theme.boot.queue, { title, message, opts })
+		return
+	end
 	Theme.notifyHost()
 	local stack = Theme.notifyStack
 	local live = {}
@@ -2316,13 +3006,21 @@ function Theme.notify(title, message, opts)
 	ui.text(message, 14, Theme.Text)
 	if opts.detail then ui.text(opts.detail, 13, Theme.Sub) end
 	ui.timer(seconds)
-	TweenService:Create(card, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Position = UDim2.fromOffset(0, 0) }):Play()
+	if Theme.animOn("UIAnimNotify") then
+		Theme.tween(card, 0.32, { Position = UDim2.fromOffset(0, 0) })
+	else
+		card.Position = UDim2.fromOffset(0, 0)
+	end
 	local closed = false
 	local function close()
 		if closed then return end
 		closed = true
 		if not slot.Parent then return end
-		local tween = TweenService:Create(card, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Position = UDim2.fromOffset(290, 0) })
+		if not Theme.animOn("UIAnimNotify") then
+			slot:Destroy()
+			return
+		end
+		local tween = TweenService:Create(card, TweenInfo.new(Theme.animTime(0.18), Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Position = UDim2.fromOffset(290, 0) })
 		tween.Completed:Connect(function() slot:Destroy() end)
 		tween:Play()
 	end
@@ -2349,13 +3047,21 @@ function Theme.broadcast(message)
 	ui.text(message, 16, Color3.new(1, 1, 1))
 	ui.text(os.date("%H:%M") .. "   -   Click to close", 13, Theme.Sub, Enum.TextXAlignment.Right)
 	ui.timer(20)
-	TweenService:Create(holder, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Position = UDim2.new(0.5, 0, 0, 64) }):Play()
+	if Theme.animOn("UIAnimNotify") then
+		TweenService:Create(holder, TweenInfo.new(Theme.animTime(0.34), Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Position = UDim2.new(0.5, 0, 0, 64) }):Play()
+	else
+		holder.Position = UDim2.new(0.5, 0, 0, 64)
+	end
 	local closed = false
 	local function close()
 		if closed then return end
 		closed = true
 		if not holder.Parent then return end
-		local tween = TweenService:Create(holder, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Position = UDim2.new(0.5, 0, 0, -160) })
+		if not Theme.animOn("UIAnimNotify") then
+			holder:Destroy()
+			return
+		end
+		local tween = TweenService:Create(holder, TweenInfo.new(Theme.animTime(0.2), Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Position = UDim2.new(0.5, 0, 0, -160) })
 		tween.Completed:Connect(function() holder:Destroy() end)
 		tween:Play()
 	end
@@ -2412,11 +3118,16 @@ function Theme.alert(kind, message, reason, footer)
 	shade.Text = ""
 	shade.ZIndex = 950
 	shade.Parent = host
-	TweenService:Create(shade, TweenInfo.new(0.25), { BackgroundTransparency = 0.45 }):Play()
+	if Theme.animOn("UIAnimNotify") then
+		TweenService:Create(shade, TweenInfo.new(Theme.animTime(0.25)), { BackgroundTransparency = 0.45 }):Play()
+	else
+		shade.BackgroundTransparency = 0.45
+	end
 	local holder = Instance.new("Frame")
 	holder.AnchorPoint = Vector2.new(0.5, 0.5)
 	holder.Position = UDim2.fromScale(0.5, 0.46)
 	holder.Size = UDim2.fromOffset(340, 0)
+	Theme.popIn(holder, 0.95, "UIAnimNotify")
 	holder.AutomaticSize = Enum.AutomaticSize.Y
 	holder.BackgroundTransparency = 1
 	holder.ZIndex = 951
@@ -2733,7 +3444,10 @@ do
 
     local function revealGate()
         gate.hidden = false
-        if overlay.Parent then overlay.Visible = true end
+        if overlay.Parent and not overlay.Visible then
+            overlay.Visible = true
+            Theme.bootReveal(overlay, window)
+        end
     end
     local function setAuthStatus(text, kind)
         if not message.Parent then return end
@@ -2854,7 +3568,10 @@ do
         Auth.timeoutSeconds = math.clamp(tonumber(data.timeout_seconds) or 45, 20, 180)
         Auth.lastServerOk = os.clock()
         Auth.authorized = true
-        if overlay and overlay.Parent then overlay:Destroy() end
+        if overlay and overlay.Parent then
+            Theme.bootAfterLogin(overlay, window, (type(data.username) == "string" and data.username)
+                or (gate.saved and gate.saved.username) or nil)
+        end
 
         if not Auth.heartbeatRunning then
             Auth.heartbeatRunning = true
@@ -3113,14 +3830,16 @@ do
         end
     end
 
-    while not Auth.authorized and Screen.Parent do
-        task.wait(0.1)
+    while (not Auth.authorized or Theme.boot.pending) and not Auth.invalid and Screen.Parent do
+        task.wait(0.05)
     end
     if not Auth.authorized then return end
     if LocalPlayer.Character then
         task.spawn(setupCharacter, LocalPlayer.Character)
     end
 end
+
+Theme.loadStep(0.14, "Starting Logic...")
 
 task.spawn(function()
     while Screen.Parent do
@@ -9572,6 +10291,8 @@ end
 
 local function buildUI()
 
+Theme.loadStep(0.24, "Building the window...")
+
 local FULL_SIZE = UDim2.fromOffset(604, 440)
 local Window = Instance.new("Frame")
 Window.Name = "Window"
@@ -9582,6 +10303,8 @@ Window.BorderSizePixel = 0
 Window.Parent = Screen
 local WindowScale = Instance.new("UIScale")
 WindowScale.Parent = Window
+Window.Visible = false
+WindowShown = false
 
 local Body
 do
@@ -9719,6 +10442,48 @@ PagesHolder.ClipsDescendants = true
 PagesHolder.Parent = Content
 Theme.border(PagesHolder, Theme.TabBorder)
 
+function Theme.navEnter(category)
+	if not WindowShown or not Theme.animOn(category and "UIAnimCategory" or "UIAnimTab") then return end
+	local veils = Theme.navVeils
+	if not veils then
+		veils = {}
+		for i, spec in ipairs({
+			{ PagesHolder, UDim2.fromScale(0, 0), UDim2.fromScale(1, 1) },
+			{ Content, UDim2.fromOffset(0, 0), UDim2.new(0, 150, 1, -24) },
+		}) do
+			local v = Instance.new("Frame")
+			v.Name = "Veil"
+			v.Position = spec[2]
+			v.Size = spec[3]
+			v.BackgroundColor3 = Theme.Panel
+			v.BackgroundTransparency = 1
+			v.BorderSizePixel = 0
+			v.Active = false
+			v.ZIndex = 30
+			v.Visible = false
+			v.Parent = spec[1]
+			veils[i] = v
+		end
+		Theme.navVeils = veils
+	end
+	for i, v in ipairs(veils) do
+		if category or i == 1 then
+			v.Visible = true
+			v.BackgroundTransparency = 0.1
+			local tw = Theme.tween(v, 0.24, { BackgroundTransparency = 1 }, Enum.EasingStyle.Quad)
+			tw.Completed:Connect(function(state)
+				if state == Enum.PlaybackState.Completed then v.Visible = false end
+			end)
+		end
+	end
+	local cat = Categories[ActiveCategory]
+	local page = cat and cat.pages[cat.active]
+	if page then
+		page.frame.Position = category and UDim2.fromOffset(0, 8) or UDim2.fromOffset(12, 0)
+		Theme.tween(page.frame, 0.3, { Position = UDim2.new() })
+	end
+end
+
 local StatusBar = Instance.new("TextLabel")
 StatusBar.Name = "Status"
 StatusBar.Position = UDim2.new(0, 0, 1, -20)
@@ -9760,9 +10525,12 @@ end
 local function uiStep()
 	if not UIDirty or not WindowShown then return end
 	UIDirty = false
+	Theme.snap = Theme.snapOnce == true
+	Theme.snapOnce = nil
 	for _, f in ipairs(GlobalRefreshers) do f() end
 	local cat = Categories[ActiveCategory]
 	if cat then runPage(cat.pages[cat.active]) end
+	Theme.snap = false
 end
 
 local function selectTab(catName, tabName)
@@ -9779,18 +10547,25 @@ local function selectTab(catName, tabName)
 		Theme.paintTab(cat.tabButtons[n], n == tabName)
 	end
 	if cat.applyGroups then cat.applyGroups() end
-	if ActiveCategory == catName then runPage(cat.pages[tabName]) end
+	if ActiveCategory == catName then
+		Theme.snap = true
+		runPage(cat.pages[tabName])
+		Theme.snap = false
+		if changed then Theme.navEnter(false) end
+	end
 end
 
 local function selectCategory(name)
 	Theme.closeDD()
 	Theme.closeDropdown()
+	local changed = ActiveCategory ~= name
 	ActiveCategory = name
 	for n, c in pairs(Categories) do
 		c.sidebar.Visible = (n == name)
 		Theme.paintTab(c.button, n == name)
 		selectTab(n, c.active)
 	end
+	if changed then Theme.navEnter(true) end
 end
 
 local function newCategory(name, width)
@@ -9850,7 +10625,8 @@ local function newCategory(name, width)
 	tabLabel.Parent = inner
 	local cap = Instance.new("Frame")
 	cap.Name = "Cap"
-	cap.Position = UDim2.fromOffset(4, 0)
+	cap.AnchorPoint = Vector2.new(0.5, 0)
+	cap.Position = UDim2.fromScale(0.5, 0)
 	cap.Size = UDim2.new(1, -8, 0, 2)
 	cap.BackgroundColor3 = Color3.new(1, 1, 1)
 	cap.BorderSizePixel = 0
@@ -10475,6 +11251,20 @@ Theme.help = {
 	WXRayItemColor = "The color items glow in, and the color of their names.",
 	WXRayItemOpacity = "How solid the glowing items are. Lower values keep them subtle; higher values make them pop through walls.",
 	WXRayLabels = "Shows the item's name and its distance in studs above it, so you know what it is before walking to it.",
+	UIAnim = "Master switch for every animation in Logic. Turn it off for an instant, motion-free menu; your choices below are kept for when you turn it back on. Saved for this PC, not inside configs.",
+	UIAnimSpeed = "How long animations take. Fast: snappy, almost instant. Normal: smooth and subtle (recommended). Relaxed: slower, softer motion.",
+	UIAnimLogin = "The login window and the welcome setup fade and slide in, and each step slides to the next one, instead of appearing at once.",
+	UIAnimLoading = "Shows a short loading screen with a progress bar while Logic builds its menu and loads your game config, then opens the menu with an animation. Off: the menu appears as soon as it is ready.",
+	UIAnimWindow = "The menu fades and grows in when you open it with the menu key, and fades out when you close it.",
+	UIAnimMinimize = "The window smoothly shrinks to its title bar when you minimize it and grows back when you restore it.",
+	UIAnimCategory = "Switching between Aim, Visuals, Misc and Settings fades the new tab list and page in, and the line on the selected top tab grows from the center.",
+	UIAnimTab = "Opening a tab slides its page in with a quick fade, so you always see where you landed.",
+	UIAnimToggle = "Checkboxes pop when you turn an option on and fade when you turn it off.",
+	UIAnimSlider = "Sliders glide to their new value when you type a number, reset them or load a config. Dragging always follows your mouse instantly.",
+	UIAnimDropdown = "Dropdown lists unfold downward instead of appearing at once.",
+	UIAnimHover = "Buttons fade their color when you point at them instead of switching instantly.",
+	UIAnimMenu = "Right-click menus, option descriptions, the color picker and dialogs open with a small, quick pop.",
+	UIAnimNotify = "Notifications slide in from the side, broadcasts drop in from the top and alerts pop in. Off: they simply appear and disappear.",
 	VESPMode = "Always: the ESP shows whenever Enabled is ticked, no key needed. Toggle: your key switches every ESP drawing on and off. Hold: the ESP only shows while you hold the key.",
 	MAntiAFK = "Stops Roblox from kicking you for being idle (normally after 20 minutes). Leave it on when you step away from the game.",
 	AvatarUsername = "Type any Roblox username and press Copy Avatar to wear that player's outfit: clothes, accessories, colors and face. Only you can see the change.",
@@ -10618,7 +11408,7 @@ Theme.help = {
 	AirSpinMaxAngVel = "The maximum spin speed in the air when the limit is on.",
 	AirSpinMinAngle = "Only direction changes bigger than this angle are limited. 0 limits all of them.",
 	MenuKey = "The key that opens and closes this menu. Pick a key you never use in games. Default: Right Control.",
-	CPUMode = "How often the visuals refresh. Auto (recommended) watches your FPS and slows the visuals only when the game struggles. Low, Medium and High are fixed rates for slower or faster PCs. Aiming, detection and movement always run at full speed.",
+	CPUMode = "How often the visuals refresh. Auto (recommended) watches your FPS and slows the visuals only when the game struggles. Low, Medium and High are fixed rates for slower or faster PCs. Aiming, detection and movement always run at full speed. This is saved for your PC, so configs and game configs do not change it.",
 }
 
 local function addDesc(page, opts)
@@ -10807,7 +11597,9 @@ function Theme.showDesc()
 	Theme.descKeys = Theme.rowKeys[found]
 	pop.Reset.Visible = Theme.descKeys ~= nil
 	local vs = Camera and Camera.ViewportSize or Vector2.new(1920, 1080)
+	local fresh = not pop.Visible
 	pop.Visible = true
+	if fresh then Theme.popIn(pop, 0.96) end
 	local h = math.max(pop.AbsoluteSize.Y, 40)
 	local x = math.clamp(m.X + 14, 4, math.max(4, vs.X - 284))
 	local y = m.Y + 12
@@ -10847,15 +11639,28 @@ function Theme.roundButton(btn, danger)
 	btn.BackgroundColor3 = Theme.Elem
 	Instance.new("UICorner", btn).CornerRadius = Theme.Round
 	local stroke = Theme.border(btn, danger and Theme.Off or Theme.Border)
-	local hovered = false
+	local hovered, fades = false, {}
 	local function paint()
 		local danger2 = btn:GetAttribute("BaseStroke") == "Off"
-		stroke.Color = hovered and (danger2 and Color3.fromRGB(150, 70, 74) or Theme.Hover) or (danger2 and Theme.Off or Theme.Border)
-		btn.BackgroundColor3 = hovered and Theme.Panel or Theme.Elem
+		local edge = hovered and (danger2 and Color3.fromRGB(150, 70, 74) or Theme.Hover) or (danger2 and Theme.Off or Theme.Border)
+		local fillColor = hovered and Theme.Panel or Theme.Elem
+		for _, tw in ipairs(fades) do tw:Cancel() end
+		table.clear(fades)
+		if Theme.animOn("UIAnimHover") then
+			fades[1] = Theme.tween(stroke, 0.14, { Color = edge }, Enum.EasingStyle.Quad)
+			fades[2] = Theme.tween(btn, 0.14, { BackgroundColor3 = fillColor }, Enum.EasingStyle.Quad)
+		else
+			stroke.Color = edge
+			btn.BackgroundColor3 = fillColor
+		end
 	end
 	btn.MouseEnter:Connect(function() hovered = true; paint() end)
 	btn.MouseLeave:Connect(function() hovered = false; paint() end)
-	btn.MouseButton1Down:Connect(function() btn.BackgroundColor3 = Theme.Well end)
+	btn.MouseButton1Down:Connect(function()
+		for _, tw in ipairs(fades) do tw:Cancel() end
+		table.clear(fades)
+		btn.BackgroundColor3 = Theme.Well
+	end)
 	btn.MouseButton1Up:Connect(paint)
 	return stroke
 end
@@ -11069,8 +11874,10 @@ function Theme.openDD(field, arrow, options, current, onPick)
 	Theme.uiRoots[popup] = true
 	Theme.border(popup, Theme.Accent)
 
-	local state = { popup = popup, field = field, arrow = arrow }
+	local state = { popup = popup, field = field, arrow = arrow, t0 = clock(),
+		dur = Theme.animOn("UIAnimDropdown") and Theme.animTime(0.18) or 0 }
 	Theme.dd = state
+	if state.dur > 0 then popup.Size = UDim2.fromOffset(width, 0) end
 	state.positionConn = RunService.RenderStepped:Connect(function()
 		if Theme.dd ~= state then return end
 		if not field.Parent or not field:IsDescendantOf(Screen) or not popup.Parent then
@@ -11079,7 +11886,12 @@ function Theme.openDD(field, arrow, options, current, onPick)
 		end
 		local nx, ny, nw, nh = popupGeometry()
 		popup.Position = UDim2.fromOffset(nx, ny)
-		popup.Size = UDim2.fromOffset(nw, math.max(0, nh))
+		local k = 1
+		if state.dur > 0 then
+			k = math.clamp((clock() - state.t0) / state.dur, 0, 1)
+			k = 1 - (1 - k) ^ 3
+		end
+		popup.Size = UDim2.fromOffset(nw, math.floor(math.max(0, nh) * k + 0.5))
 		popup.Visible = nh >= rowH
 	end)
 
@@ -11511,7 +12323,7 @@ local function createSlider(page, text, key, min, max, step, opts)
 		updateUIVisibility(holder, page)
 		local v = Config[key]
 		local shown = locked and (not page.hideLockedOptions or (opts and opts.showLocked))
-		fill.Size = UDim2.new(math.clamp((v - min) / span, 0, 1), 0, 1, 0)
+		Theme.slideFill(fill, UDim2.new(math.clamp((v - min) / span, 0, 1), 0, 1, 0))
 		label.Text = text .. (shown and ("   " .. lt) or "")
 		label.TextTransparency = shown and 0.5 or 0
 		fill.BackgroundTransparency = shown and 0.8 or 0
@@ -16144,6 +16956,7 @@ function Visuals2D.createColorButton(page, text, key)
 		picker.BorderSizePixel = 0
 		picker.ZIndex = 100
 		picker.Parent = Screen
+		Theme.popIn(picker, 0.95)
 		Theme.uiRoots[picker] = true
 		Visuals2D.closeActiveColorPicker = closePicker
 		Visuals2D.activePicker = picker
@@ -16473,6 +17286,8 @@ local function a3dNotConstant() return Config.A3DSmoothMode ~= "Constant" end
 local function noAirSplit() return not Config.AirSplit end
 local function noAirSpin() return not Config.AirSpinLimit end
 local NA = "[N/A]"
+
+Theme.loadStep(0.34, "Building Visuals...")
 
 newCategory("Aim", 150)
 newCategory("Visuals", 90)
@@ -16862,6 +17677,8 @@ do
 	end)
 end
 
+Theme.loadStep(0.48, "Building Misc...")
+
 newSidebarGroups("Misc", {
 	{ key = "Character", title = "Character", open = true,
 		seq = { "Movement", "Rotation", "Advanced", "Air", "Waypoints", "Control", "Avatar" },
@@ -17059,6 +17876,8 @@ end
 
 local function a3dLocked() return false end
 local function a3dFovLocked() return Config.A3DGlobalMode end
+
+Theme.loadStep(0.6, "Building Aim...")
 
 do
 	local p = newPage(A3D, "3D General")
@@ -17745,6 +18564,8 @@ local function selfDestruct()
 	Screen:Destroy()
 end
 
+Theme.loadStep(0.74, "Building Settings...")
+
 -- Settings navigation uses the same collapsible sidebar groups as Aim/Visuals.
 register(function()
 	for _, c in pairs(Categories) do
@@ -17778,7 +18599,7 @@ register(function()
 end)
 
 newSidebarGroups(SET, {
-	{ key = "General", title = "General", open = true, seq = { "Interface", "Performance" } },
+	{ key = "General", title = "General", open = true, seq = { "Interface", "Animations", "Performance" } },
 	{ key = "Profiles", title = "Configs", open = true, seq = { "Manage", "Included Tabs" },
 		label = { Manage = "Manage", ["Included Tabs"] = "Included Tabs" } },
 	{ key = "Maintenance", title = "Maintenance", open = true, seq = { "Script" }, label = { Script = "Reset / Unload" } },
@@ -18024,6 +18845,7 @@ function Theme.contextMenu(at, title, specs)
 	box.Text = ""; box.AutoButtonColor = false; box.Selectable = false
 	box.ZIndex = 151
 	box.Parent = blocker
+	Theme.popIn(box)
 	Instance.new("UICorner", box).CornerRadius = Theme.Corner
 	Theme.border(box, Theme.Window)
 	for n, color in ipairs({ Theme.Section, Theme.SectionShade }) do
@@ -18123,6 +18945,45 @@ do
 end
 
 do
+	local p = newPage(SET, "General Animations")
+	Theme.settingsHeader(p, "Animations", "Pick which parts of Logic move. Every animation is short and subtle, and you can turn any of them off.")
+	local root = p
+	local left, right = Theme.groupColumns(root)
+	local off = { lock = function() return Config.UIAnim == false end, lockText = "[ALL OFF]", showLocked = true }
+	local general = Theme.groupBox(root, left, "General")
+	createToggle(general, "Animations", "UIAnim")
+	createCycle(general, "Speed", "UIAnimSpeed", { "Fast", "Normal", "Relaxed" }, off)
+	createButton(general, "Preview", Theme.Elem, function()
+		if Theme.winAnim then return end
+		Theme.windowToggle(false)
+		task.delay(Theme.animTime(0.45), function() Theme.windowToggle(true) end)
+	end)
+	local startup = Theme.groupBox(root, left, "Startup")
+	createToggle(startup, "Login Window", "UIAnimLogin", off)
+	createToggle(startup, "Loading Screen", "UIAnimLoading", off)
+	createButton(startup, "Show Welcome Setup Again", Theme.Elem, function()
+		Theme.boot.setupDone = false
+		Theme.prefsSave()
+		Theme.notify("Welcome setup", "It will show again the next time you run Logic.", { tag = "SETTINGS" })
+	end)
+	local window = Theme.groupBox(root, left, "Window")
+	createToggle(window, "Open & Close", "UIAnimWindow", off)
+	createToggle(window, "Minimize", "UIAnimMinimize", off)
+	local nav = Theme.groupBox(root, right, "Navigation")
+	createToggle(nav, "Category Switch", "UIAnimCategory", off)
+	createToggle(nav, "Tab Switch", "UIAnimTab", off)
+	local controls = Theme.groupBox(root, right, "Controls")
+	createToggle(controls, "Toggles", "UIAnimToggle", off)
+	createToggle(controls, "Sliders", "UIAnimSlider", off)
+	createToggle(controls, "Dropdowns", "UIAnimDropdown", off)
+	createToggle(controls, "Hover Effects", "UIAnimHover", off)
+	local popups = Theme.groupBox(root, right, "Popups")
+	createToggle(popups, "Menus & Descriptions", "UIAnimMenu", off)
+	createToggle(popups, "Notifications", "UIAnimNotify", off)
+	register(Theme.prefsSave)
+end
+
+do
 	local p = newPage(SET, "General Performance")
 	Theme.settingsHeader(p, "Performance", "Choose how often the visuals refresh. Aiming, detection and movement always run at full speed.")
 	local box = Theme.groupBox(p, p, "Resources")
@@ -18163,6 +19024,8 @@ do
 		if Screen:GetAttribute(Theme.killTag) then selfDestruct() end
 	end)
 end
+
+Theme.loadStep(0.84, "Reading your configs...")
 
 -- Settings / Configs: Solara local JSON profiles, using Logic's native theme.
 do
@@ -18348,7 +19211,7 @@ do
 	end
 	local function profileJson(all)
 		local tabs, values = {}, {}
-		local function add(k) if Defaults[k] ~= nil then local v = encode(Config[k]); if v ~= nil then values[k] = v end end end
+		local function add(k) if Defaults[k] ~= nil and not Theme.globalKeys[k] then local v = encode(Config[k]); if v ~= nil then values[k] = v end end end
 		for _, c in ipairs(order) do
 			local cat = Categories[c]
 			if cat then for _, name in ipairs(cat.list) do
@@ -18401,7 +19264,8 @@ do
 			local v = decode(encoded)
 			if k == "A3DMode" and (v == "Click" or v == "Flick") then v = "Toggle" end
 			if k == "AimMode" and v == "Click" then v = "Toggle" end
-			if compatible(k, v) then pending[k] = v else table.insert(skipped, tostring(k)) end
+			if Theme.globalKeys[k] then
+			elseif compatible(k, v) then pending[k] = v else table.insert(skipped, tostring(k)) end
 		end
 		-- Clear transient tracking before applying saved values (not afterward).
 		releaseTarget3D(); H2D.clearAll(); Flick3DState.resetTrigger(); KeyHeld = false
@@ -18748,6 +19612,7 @@ do
 			box.Text = ""; box.AutoButtonColor = false; box.Selectable = false
 			box.ZIndex = 151
 			box.Parent = blocker
+			Theme.popIn(box)
 			Instance.new("UICorner", box).CornerRadius = Theme.Corner
 			Theme.border(box, Theme.Window)
 			for n, color in ipairs({ Theme.Section, Theme.SectionShade }) do
@@ -18810,6 +19675,11 @@ do
 			box.Text = ""; box.AutoButtonColor = false; box.Selectable = false
 			box.ZIndex = 161
 			box.Parent = shade
+			Theme.popIn(box, 0.96)
+			if Theme.animOn("UIAnimMenu") then
+				shade.BackgroundTransparency = 1
+				Theme.tween(shade, 0.22, { BackgroundTransparency = 0.6 }, Enum.EasingStyle.Quad)
+			end
 			Instance.new("UICorner", box).CornerRadius = Theme.Corner
 			Theme.border(box, Theme.Window)
 			for n, color in ipairs({ Theme.Section, Theme.SectionShade }) do
@@ -19323,7 +20193,7 @@ do
 	local function autoSnapshot()
 		local snap = {}
 		for k, v in pairs(Config) do
-			if Defaults[k] ~= nil and not Theme.liveKeys[k] and type(v) ~= "table" then snap[k] = v end
+			if Defaults[k] ~= nil and not Theme.liveKeys[k] and not Theme.globalKeys[k] and type(v) ~= "table" then snap[k] = v end
 		end
 		auto.snapshot = snap
 	end
@@ -19444,6 +20314,7 @@ do
 			end
 		end
 		autoShow()
+		Theme.boot.configReady = true
 		task.wait(1)
 		autoSnapshot()
 		while Screen.Parent do
@@ -19574,11 +20445,30 @@ MinBtn.MouseButton1Click:Connect(function()
 	Theme.closeDD()
 	Minimized = not Minimized
 	if Theme.resizeLight then Theme.resizeLight(nil) end
-	Content.Visible = not Minimized
-	CatBar.Visible = not Minimized
-	for _, part in ipairs(Theme.chrome) do part.Visible = not Minimized end
-	Window.Size = Minimized and UDim2.fromOffset(FULL_SIZE.X.Offset, Theme.MinHeight) or FULL_SIZE
 	MinBtn.Text = Minimized and "+" or "–"
+	local goal = Minimized and UDim2.fromOffset(FULL_SIZE.X.Offset, Theme.MinHeight) or FULL_SIZE
+	local function parts()
+		Content.Visible = not Minimized
+		CatBar.Visible = not Minimized
+		for _, part in ipairs(Theme.chrome) do part.Visible = not Minimized end
+	end
+	if Theme.minTween then
+		Theme.minTween:Cancel()
+		Theme.minTween = nil
+	end
+	if not Theme.animOn("UIAnimMinimize") then
+		parts()
+		Window.Size = goal
+		return
+	end
+	if Minimized then parts() end
+	local tw = Theme.tween(Window, Minimized and 0.2 or 0.26, { Size = goal })
+	Theme.minTween = tw
+	tw.Completed:Connect(function(state)
+		if state ~= Enum.PlaybackState.Completed or Theme.minTween ~= tw then return end
+		Theme.minTween = nil
+		if not Minimized then parts() end
+	end)
 end)
 
 selectCategory("Aim")
@@ -19720,7 +20610,7 @@ do
 			if not (WinDrag and WinDrag.resize) then light(nil) end
 		end)
 		h.InputBegan:Connect(function(input)
-			if Minimized or input.UserInputType ~= Enum.UserInputType.MouseButton1 then return end
+			if Minimized or Theme.winAnim or input.UserInputType ~= Enum.UserInputType.MouseButton1 then return end
 			Theme.closeDD()
 			Theme.closeDropdown()
 			light(dir)
@@ -19733,11 +20623,29 @@ do
 end
 
 TitleBar.InputBegan:Connect(function(input)
-	if input.UserInputType == Enum.UserInputType.MouseButton1 then
+	if input.UserInputType == Enum.UserInputType.MouseButton1 and not Theme.winAnim then
 		if WinDrag and WinDrag.resize then return end
 		WinDrag = { start = input.Position, pos = Window.Position }
 	end
 end)
+
+function Theme.windowToggle(show)
+	if show == WindowShown and Window.Visible == show and not Theme.animState[Window] then return end
+	Theme.closeDropdown()
+	Theme.closeDD()
+	if Theme.closeContextMenu then Theme.closeContextMenu() end
+	if Theme.hideDesc then Theme.hideDesc() end
+	WindowShown = show
+	UIDirty = true
+	if show then Theme.snapOnce = true end
+	Theme.winAnim = true
+	local function done() Theme.winAnim = false end
+	if show then
+		Theme.animShow(Window, "UIAnimWindow", { time = 0.28, rise = 10, scale = 0.965, done = done })
+	else
+		Theme.animHide(Window, "UIAnimWindow", { time = 0.16, rise = 6, scale = 0.975, done = done })
+	end
+end
 
 Theme.modeBinds = {
 	{ "WXRay", "WXRayKey", "WXRayMode" },
@@ -19988,12 +20896,8 @@ bind(UserInputService.InputBegan, function(input, gameProcessed)
 		end
 	end
 
-	if Config.MenuKey ~= Enum.KeyCode.Unknown and kc == Config.MenuKey then
-		Theme.closeDropdown()
-		Theme.closeDD()
-		Window.Visible = not Window.Visible
-		WindowShown = Window.Visible
-		UIDirty = true
+	if Config.MenuKey ~= Enum.KeyCode.Unknown and kc == Config.MenuKey and not Theme.boot.hold then
+		Theme.windowToggle(not WindowShown)
 	end
 end)
 
@@ -20231,4 +21135,5 @@ end)
 
 end
 
-buildUI()
+xpcall(buildUI, function(err) warn("[Logic] " .. tostring(err) .. "\n" .. debug.traceback()) end)
+if not pcall(Theme.bootFinish) then pcall(Theme.windowToggle, true) end
