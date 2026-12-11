@@ -310,6 +310,8 @@ local Config = {
 	A3DDynamicRadius = 0,
 
 	VESPEnabled = false,
+	VESPKey = Enum.KeyCode.Unknown,
+	VESPMode = "Always",
 	VESPPreview = false,
 	VESPBots = true,
 	VESPSelf = false,
@@ -467,7 +469,12 @@ local Config = {
 	WFreecamTPMode = "Toggle",
 	WXRay = false,
 	WXRayKey = Enum.KeyCode.Unknown,
-	WXRayMode = "Toggle",
+	WXRayMode = "Always",
+	WXRayDetail = "Medium",
+	WXRayOccludedOnly = true,
+	WXRayStyle = "Shaded",
+	WXRayFade = true,
+	WXRayRate = 200,
 	WXRayRadius = 80,
 	WXRayWalls = true,
 	WXRayTransparency = 75,
@@ -10452,16 +10459,23 @@ Theme.help = {
 	WContrast = "The difference between dark and bright. More contrast makes players stand out from backgrounds.",
 	WBlur = "Blurs the screen. Mostly for screenshots and cinematic shots; keep it off while playing.",
 	WBlurSize = "How strong the blur is.",
-	WXRay = "See through walls without changing the game. Logic draws a see-through copy of the rooms around you on top of your screen, so you can follow walls, doors and floors behind cover, and nearby items glow in their own color with their name. Nothing in the game world is touched; it is only drawn for you. Bind a key to switch it on only when you need it.",
-	WXRayRadius = "How far around you X-Ray reaches, in studs. A small radius keeps the view clean in busy maps; a big one shows more but can look crowded.",
-	WXRayWalls = "Draws a faint copy of the walls and props around you over your screen, so you can read the shape of rooms behind cover. Turn it off to only show items.",
-	WXRayWallColor = "The color of the see-through walls. A soft gray keeps them calm; a brighter color makes rooms easier to read.",
-	WXRayTransparency = "How faint the see-through walls are. Around 70-85% shows the room's shape without hiding what is in front of you.",
+	WXRay = "See what is hidden behind walls. Every object that something in front of it is covering gets its silhouette drawn on your screen, right where you would see it if the wall wasn't there; objects you can already see are left alone. Nothing in the game is changed; it is only drawn for you.",
+	WXRayMode = "Always: X-Ray works whenever Enabled is ticked, no key needed. Toggle: your key switches it on and off. Hold: it only shows while you hold the key, great for a quick peek.",
+	WXRayRadius = "How far around you X-Ray looks for hidden objects, in studs. A small radius keeps the view clean in busy maps; a big one shows more but can look crowded.",
+	WXRayDetail = "How much X-Ray draws. Low: only big objects such as walls, crates and vehicles, very light and clean. Medium: adds furniture and props. High: adds small props. Max: everything, even tiny parts. Lower levels also skip piles of small parts (foliage, debris, decorations), which is what makes busy maps look cluttered or laggy.",
+	WXRayOccludedOnly = "On: only objects that are covered by something else get a silhouette, so the view shows exactly what you are missing. Off: every object in the radius is drawn, visible or not.",
+	WXRayRate = "How often X-Ray checks what is hidden, in milliseconds. Lower is more responsive when you move fast; higher is lighter on FPS.",
+	WXRayWalls = "Draws silhouettes for hidden walls, props and structures, so you can read rooms, doors and cover behind walls. Turn it off to only show items.",
+	WXRayWallColor = "The color of hidden objects' silhouettes. A soft gray keeps them calm; a brighter color makes rooms easier to read.",
+	WXRayTransparency = "How see-through the object silhouettes are. Around 60-80% shows the shapes without hiding what is in front of you.",
+	WXRayStyle = "Flat: one solid color, the easiest to read at a glance. Shaded: keeps light and depth so you can tell faces, edges and distance apart.",
+	WXRayFade = "Makes far silhouettes fainter than close ones, so nearby hidden objects stand out and the background stays quiet.",
 	WXRayFloor = "Off: floors are left out so the view stays clean. On: floors are drawn too, useful to read stairs and the level below.",
-	WXRayItems = "Makes nearby items glow through walls in their real shape: tools, things you can pick up, and anything with a prompt or click to use it. The closest 40 are shown.",
+	WXRayItems = "Makes hidden items glow in their real shape: tools, things you can pick up, and anything with a prompt or click to use it. The closest 40 are shown.",
 	WXRayItemColor = "The color items glow in, and the color of their names.",
 	WXRayItemOpacity = "How solid the glowing items are. Lower values keep them subtle; higher values make them pop through walls.",
 	WXRayLabels = "Shows the item's name and its distance in studs above it, so you know what it is before walking to it.",
+	VESPMode = "Always: the ESP shows whenever Enabled is ticked, no key needed. Toggle: your key switches every ESP drawing on and off. Hold: the ESP only shows while you hold the key.",
 	MAntiAFK = "Stops Roblox from kicking you for being idle (normally after 20 minutes). Leave it on when you step away from the game.",
 	AvatarUsername = "Type any Roblox username and press Copy Avatar to wear that player's outfit: clothes, accessories, colors and face. Only you can see the change.",
 	AvatarAssetId = "Paste the ID of a catalog item (the number in its web link) and press Add Item to wear it: hats, hair, accessories, shirts, pants or faces. Only you can see it.",
@@ -10482,10 +10496,10 @@ Theme.help = {
 	A3DAimPoint = "The exact point aimed at. HitPoint: the spot you clicked when selecting, repeated on every similar target. PartCenter: the middle of the part, the most stable choice. Random Point: a different spot each time, for a more natural look.",
 	A3DRandomPrecision = "How big the area for Random Point is, based on the target's real shape on screen. Small values keep shots near the center; large values use most of the body.",
 	A3DRandomSpread = "How freely the random spot can move inside that area. Low keeps spots near the center with small variations; 100% can land anywhere inside the area.",
-	A3DLimitNoTrack = "The assist only helps while your cursor is already on the target and lets go when you move off it. You stay in full control and can switch targets freely; it feels like a light helping hand instead of a lock.",
+	A3DLimitNoTrack = "Legit Aim: the assist only helps while your cursor is already on the target and lets go the moment you move off it. Why it pays off: you make the flick yourself and the assist only steadies your aim once you are on the target, so it never snaps your camera to someone you weren't looking at. To anyone spectating or watching a clip, it looks like a player with good aim, not a lock-on. You also stay in full control: switching targets, peeking or spraying away from a target is never fought by the assist. Best for ranked or watched matches where looking natural matters more than raw strength.",
 	A3DLimitHold = "Adds resistance when you try to leave the target, so small slips do not pull you off it. Higher values feel stickier. A fast, big mouse move always breaks free.",
 	A3DStartOnTarget = "Never pulls your aim toward a target by itself: it only starts helping once you put the cursor on the target yourself. Use it if you want the assist to feel like your own aim.",
-	A3DSilhouetteShow = "Draws the target's shape that counts as on target: blue while the assist is helping, gray while it is paused. Handy to understand and tune Pause Off Target.",
+	A3DSilhouetteShow = "Draws the target's shape that counts as on target: blue while the assist is helping, gray while it is paused. Handy to understand and tune Legit Aim.",
 	A3DSticky = "Once a target is being tracked, the assist stays on it and does not jump to another one, so you finish one target before moving to the next.",
 	A3DRightClickStop = "Right click to stop the assist immediately. Useful when you need full manual control right away, for example to aim down sights on someone else.",
 	A3DFreeDynamic = "Aims at whichever body part is closest to your cursor and switches as you move, so you can pick head or body just by nudging your aim.",
@@ -15434,7 +15448,37 @@ function WorldState.xrayClear()
 	for _, v in pairs(x.views) do v.vp.Visible = false end
 end
 
-function WorldState.xrayScan(now)
+WorldState.xrayDetail = {
+	Low = { min = 4, cap = 120, mass = 6 },
+	Medium = { min = 2, cap = 260, mass = 16 },
+	High = { min = 1, cap = 450, mass = 40 },
+	Max = { min = 0, cap = 800, mass = math.huge },
+}
+
+function WorldState.xrayHidden(origin, part, owner, params)
+	local size = part.Size
+	local cf = part.CFrame
+	local points = { cf.Position }
+	local big = math.max(size.X, size.Y, size.Z)
+	if big > 8 then
+		local axis
+		if size.X >= size.Y and size.X >= size.Z then axis = cf.RightVector * size.X
+		elseif size.Y >= size.Z then axis = cf.UpVector * size.Y
+		else axis = cf.LookVector * size.Z end
+		points[2] = cf.Position + axis * 0.35
+		points[3] = cf.Position - axis * 0.35
+	end
+	for _, point in ipairs(points) do
+		local dir = point - origin
+		local hit = workspace:Raycast(origin, dir, params)
+		if not hit then return false end
+		local inst = hit.Instance
+		if inst == part or (owner and typeof(owner) == "Instance" and inst:IsDescendantOf(owner)) then return false end
+	end
+	return true
+end
+
+function WorldState.xrayScan(now, camera)
 	local x = WorldState.xrayState
 	local root = WorldState.localRootPart()
 	if not root then return end
@@ -15445,36 +15489,50 @@ function WorldState.xrayScan(now)
 		params.FilterType = Enum.RaycastFilterType.Exclude
 		params.MaxParts = 4000
 		x.params = params
+		local rp = RaycastParams.new()
+		rp.FilterType = Enum.RaycastFilterType.Exclude
+		rp.IgnoreWater = true
+		x.rayParams = rp
 	end
 	if x.filterChar ~= char then
 		x.filterChar = char
 		params.FilterDescendantsInstances = char and { char } or {}
+		x.rayParams.FilterDescendantsInstances = char and { char } or {}
 	end
 	local center = root.Position
-	local ok, found = pcall(workspace.GetPartBoundsInRadius, workspace, center, math.clamp(Config.WXRayRadius or 80, 10, 400), params)
+	local radius = math.clamp(Config.WXRayRadius or 80, 10, 400)
+	local ok, found = pcall(workspace.GetPartBoundsInRadius, workspace, center, radius, params)
 	if not ok or type(found) ~= "table" then return end
 	if now > x.classReset then
 		x.classReset = now + 5
 		table.clear(x.class)
 	end
-	local walls = Config.WXRayWalls ~= false
+	local detail = WorldState.xrayDetail[Config.WXRayDetail] or WorldState.xrayDetail.Medium
+	local objectsOn = Config.WXRayWalls ~= false
 	local floors = Config.WXRayFloor == true
-	local showItems = Config.WXRayItems ~= false
+	local itemsOn = Config.WXRayItems ~= false
+	local hiddenOnly = Config.WXRayOccludedOnly ~= false
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	local feet = center.Y - ((hum and hum.HipHeight or 2) + root.Size.Y * 0.5) + 0.75
-	local wallList, owners = {}, {}
+	local objects, owners, small = {}, {}, {}
 	for _, part in ipairs(found) do
 		if part:IsA("BasePart") and not part:IsA("Terrain") and part.Transparency < 0.95 then
 			local c = WorldState.xrayClassify(part)
 			if c == "wall" then
-				if walls then
-					local cf, half = part.CFrame, part.Size * 0.5
-					local top = cf.Y + math.abs(cf.RightVector.Y) * half.X + math.abs(cf.UpVector.Y) * half.Y + math.abs(cf.LookVector.Y) * half.Z
-					if floors or top > feet then
-						wallList[#wallList + 1] = { part = part, d = (part.Position - center).Magnitude }
+				if objectsOn then
+					local size = part.Size
+					local big = math.max(size.X, size.Y, size.Z)
+					if big >= detail.min then
+						local cf, half = part.CFrame, size * 0.5
+						local top = cf.Y + math.abs(cf.RightVector.Y) * half.X + math.abs(cf.UpVector.Y) * half.Y + math.abs(cf.LookVector.Y) * half.Z
+						if floors or top > feet then
+							local e = { part = part, d = (part.Position - center).Magnitude, big = big }
+							objects[#objects + 1] = e
+							if big < 2 and part.Parent then small[part.Parent] = (small[part.Parent] or 0) + 1 end
+						end
 					end
 				end
-			elseif c ~= "skip" and showItems then
+			elseif c ~= "skip" and itemsOn then
 				local entry = owners[c]
 				local d = (part.Position - center).Magnitude
 				if not entry then
@@ -15486,47 +15544,68 @@ function WorldState.xrayScan(now)
 			end
 		end
 	end
-	table.sort(wallList, function(a, b) return a.d < b.d end)
+	table.sort(objects, function(a, b) return a.d < b.d end)
 	local itemList = {}
 	for _, entry in pairs(owners) do itemList[#itemList + 1] = entry end
 	table.sort(itemList, function(a, b) return a.d < b.d end)
 
-	local want = {}
-	for i = 1, math.min(#wallList, 600) do want[wallList[i].part] = "walls" end
+	local origin = camera.CFrame.Position
+	local rayParams = x.rayParams
+	local want, fades = {}, {}
+	local fade = Config.WXRayFade ~= false
+	local shown, hiddenItems, taken = 0, 0, 0
+	for _, e in ipairs(objects) do
+		if taken >= detail.cap then break end
+		local crowded = e.big < 2 and e.part.Parent and (small[e.part.Parent] or 0) > detail.mass
+		if not crowded then
+			taken += 1
+			if not hiddenOnly or WorldState.xrayHidden(origin, e.part, nil, rayParams) then
+				want[e.part] = "objects"
+				fades[e.part] = fade and math.clamp(e.d / radius, 0, 1) * 0.75 or 0
+				shown += 1
+			end
+		end
+	end
 	local keepLabels = {}
 	local labels = Config.WXRayLabels ~= false
 	local color = Config.WXRayItemColor or Color3.new(1, 1, 1)
 	for i = 1, math.min(#itemList, 40) do
 		local e = itemList[i]
-		for _, part in ipairs(e.parts) do want[part] = "items" end
-		if labels then
-			local cf, size = e.part.CFrame, e.part.Size
-			if e.owner:IsA("Model") then
-				local okBox, a, b = pcall(e.owner.GetBoundingBox, e.owner)
-				if okBox then cf, size = a, b end
+		if not hiddenOnly or WorldState.xrayHidden(origin, e.part, e.owner, rayParams) then
+			hiddenItems += 1
+			for _, part in ipairs(e.parts) do
+				want[part] = "items"
+				fades[part] = fade and math.clamp(e.d / radius, 0, 1) * 0.5 or 0
 			end
-			local tag = x.labels[e.owner]
-			if not tag or not tag.Parent then
-				tag = Instance.new("BillboardGui")
-				tag.AlwaysOnTop = true
-				tag.Size = UDim2.fromOffset(180, 16)
-				tag.LightInfluence = 0
-				local text = Instance.new("TextLabel")
-				text.Name = "Text"
-				text.Size = UDim2.fromScale(1, 1)
-				text.BackgroundTransparency = 1
-				Theme.label(text, 14, color)
-				text.Parent = tag
-				tag.Parent = WorldState.xrayHost()
-				x.labels[e.owner] = tag
-			end
-			keepLabels[e.owner] = true
-			if tag.Adornee ~= e.part then tag.Adornee = e.part end
-			tag.StudsOffsetWorldSpace = cf.Position - e.part.Position + Vector3.new(0, size.Y * 0.5 + 0.9, 0)
-			local text = tag:FindFirstChild("Text")
-			if text then
-				text.TextColor3 = color
-				text.Text = string.format("%s  %d", e.owner.Name, math.floor(e.d + 0.5))
+			if labels then
+				local cf, size = e.part.CFrame, e.part.Size
+				if e.owner:IsA("Model") then
+					local okBox, a, b = pcall(e.owner.GetBoundingBox, e.owner)
+					if okBox then cf, size = a, b end
+				end
+				local tag = x.labels[e.owner]
+				if not tag or not tag.Parent then
+					tag = Instance.new("BillboardGui")
+					tag.AlwaysOnTop = true
+					tag.Size = UDim2.fromOffset(180, 16)
+					tag.LightInfluence = 0
+					local text = Instance.new("TextLabel")
+					text.Name = "Text"
+					text.Size = UDim2.fromScale(1, 1)
+					text.BackgroundTransparency = 1
+					Theme.label(text, 14, color)
+					text.Parent = tag
+					tag.Parent = WorldState.xrayHost()
+					x.labels[e.owner] = tag
+				end
+				keepLabels[e.owner] = true
+				if tag.Adornee ~= e.part then tag.Adornee = e.part end
+				tag.StudsOffsetWorldSpace = cf.Position - e.part.Position + Vector3.new(0, size.Y * 0.5 + 0.9, 0)
+				local text = tag:FindFirstChild("Text")
+				if text then
+					text.TextColor3 = color
+					text.Text = string.format("%s  %d", e.owner.Name, math.floor(e.d + 0.5))
+				end
 			end
 		end
 	end
@@ -15546,42 +15625,65 @@ function WorldState.xrayScan(now)
 	local budget = 150
 	for part, kind in pairs(want) do
 		local g = x.ghosts[part]
-		if g then
-			g.clone.CFrame = part.CFrame
-		elseif budget > 0 then
+		if not g and budget > 0 then
 			budget -= 1
 			local clone = H2D.lim.ghostClone(part, WorldState.xrayView(kind).vp)
-			clone.CFrame = part.CFrame
-			x.ghosts[part] = { clone = clone, kind = kind }
+			g = { clone = clone, kind = kind }
+			x.ghosts[part] = g
 		end
+		if g then
+			g.clone.CFrame = part.CFrame
+			local t = math.floor((fades[part] or 0) * 20 + 0.5) / 20
+			if g.clone.Transparency ~= t then g.clone.Transparency = t end
+		end
+	end
+	x.stats = { objects = shown, items = hiddenItems }
+	local stat = x.statLabel
+	if stat and stat.Parent then
+		stat.Text = string.format("%s  -  %d hidden objects, %d hidden items", hiddenOnly and "Hidden only" or "Everything", shown, hiddenItems)
 	end
 end
 
 function WorldState.xrayStep()
 	local x = WorldState.xrayState
 	if not Config.WXRay then
-		if x.active then WorldState.xrayClear() end
+		if x.active then
+			WorldState.xrayClear()
+			local stat = x.statLabel
+			if stat and stat.Parent then stat.Text = "X-Ray is off." end
+		end
 		return
 	end
 	x.active = true
-	local now = clock()
-	if now >= x.next then
-		x.next = now + 0.25
-		WorldState.xrayScan(now)
-	end
 	local camera = workspace.CurrentCamera
 	if not camera then return end
-	local wallsView = WorldState.xrayView("walls")
+	local now = clock()
+	if now >= x.next then
+		x.next = now + math.clamp(Config.WXRayRate or 200, 50, 1000) / 1000
+		WorldState.xrayScan(now, camera)
+	end
+	local objectsView = WorldState.xrayView("objects")
 	local itemsView = WorldState.xrayView("items")
-	for _, v in ipairs({ wallsView, itemsView }) do
+	local shaded = Config.WXRayStyle ~= "Flat"
+	for _, v in ipairs({ objectsView, itemsView }) do
 		v.cam.CFrame = camera.CFrame
 		if v.cam.FieldOfView ~= camera.FieldOfView then v.cam.FieldOfView = camera.FieldOfView end
+		if v.shade ~= shaded then
+			v.shade = shaded
+			if shaded then
+				v.vp.Ambient = Color3.fromRGB(150, 150, 150)
+				v.vp.LightColor = Color3.fromRGB(170, 170, 170)
+			else
+				v.vp.Ambient = Color3.new(1, 1, 1)
+				v.vp.LightColor = Color3.new(0, 0, 0)
+			end
+		end
 	end
-	local wallsOn = Config.WXRayWalls ~= false
-	wallsView.vp.Visible = wallsOn
-	if wallsOn then
-		wallsView.vp.ImageColor3 = Config.WXRayWallColor or Color3.fromRGB(150, 160, 175)
-		wallsView.vp.ImageTransparency = math.clamp((Config.WXRayTransparency or 75) / 100, 0, 0.98)
+	local objectsOn = Config.WXRayWalls ~= false
+	objectsView.vp.Visible = objectsOn
+	if objectsOn then
+		objectsView.vp.ImageColor3 = Config.WXRayWallColor or Color3.fromRGB(150, 160, 175)
+		objectsView.vp.ImageTransparency = math.clamp((Config.WXRayTransparency or 75) / 100, 0, 0.98)
 	end
 	local itemsOn = Config.WXRayItems ~= false
 	itemsView.vp.Visible = itemsOn
@@ -16406,7 +16508,12 @@ newSidebarGroups("Visuals", {
 do
 	local p = newPage(VIS, "ESP General")
 	createSection(p, "Master")
-	createToggle(p, "Enabled", "VESPEnabled", { desc = "Turns every ESP element on or off at once, so you can hide all visuals with one click without losing your settings." })
+	Theme.keyToggle(p, "Enabled", "VESPEnabled", "VESPKey", "VESPMode", { "Always", "Toggle", "Hold" }, {
+		desc = "Turns every ESP element on or off at once, so you can hide all visuals with one click without losing your settings.",
+		onMode = function(mode)
+			if mode == "Hold" then Config.VESPEnabled = false end
+		end,
+	})
 	createToggle(p, "Show Self", "VESPSelf", { desc = "Draws the ESP on your own character too. Handy for checking how your settings look while you tweak them." })
 	createToggle(p, "Live Preview", "VESPPreview", {
 		desc = "Shows a live sample of your ESP on a dummy next to this window, so you can see every change instantly without needing a target nearby.",
@@ -16716,20 +16823,33 @@ end
 do
 	local p = newPage(VIS, "World X-Ray")
 	createSection(p, "X-Ray")
-	Theme.keyToggle(p, "Enabled", "WXRay", "WXRayKey", "WXRayMode", { "Toggle", "Hold" }, {
+	Theme.keyToggle(p, "Enabled", "WXRay", "WXRayKey", "WXRayMode", { "Always", "Toggle", "Hold" }, {
 		onMode = function(mode)
 			if mode == "Hold" then Config.WXRay = false end
 		end,
 	})
-	Theme.conditional(p, function() return Config.WXRay end, function()
-		createSlider(p, "Radius (studs)", "WXRayRadius", 10, 400, 5)
-	end)
+	local stat = Instance.new("TextLabel")
+	stat.Size = UDim2.new(1, 0, 0, 16)
+	stat.BackgroundTransparency = 1
+	stat.TextXAlignment = Enum.TextXAlignment.Left
+	stat.TextTruncate = Enum.TextTruncate.AtEnd
+	stat.Text = "X-Ray is off."
+	Theme.label(stat, 13, Theme.Sub)
+	stat.LayoutOrder = nextOrder(p)
+	stat.Parent = p.frame
+	WorldState.xrayState.statLabel = stat
+	createSlider(p, "Radius (studs)", "WXRayRadius", 10, 400, 5)
+	createCycle(p, "Detail", "WXRayDetail", { "Low", "Medium", "High", "Max" })
+	createToggle(p, "Only Hidden Objects", "WXRayOccludedOnly")
+	createSlider(p, "Update Rate (ms)", "WXRayRate", 50, 1000, 10)
 
-	createSection(p, "Walls")
-	createToggle(p, "See-Through Walls", "WXRayWalls")
+	createSection(p, "Objects")
+	createToggle(p, "Show Objects", "WXRayWalls")
 	Theme.conditional(p, function() return Config.WXRayWalls end, function()
-		Visuals2D.createColorButton(p, "Wall Color", "WXRayWallColor")
-		createSlider(p, "Wall Transparency (%)", "WXRayTransparency", 10, 98, 1)
+		Visuals2D.createColorButton(p, "Silhouette Color", "WXRayWallColor")
+		createSlider(p, "Transparency (%)", "WXRayTransparency", 10, 98, 1)
+		createCycle(p, "Style", "WXRayStyle", { "Flat", "Shaded" })
+		createToggle(p, "Fade With Distance", "WXRayFade")
 		createToggle(p, "Include Floor", "WXRayFloor")
 	end)
 
@@ -17028,9 +17148,9 @@ do
 		end)
 	end)
 	createSection(p, "Tracking Behavior")
-	createToggle(p, "Pause Off Target", "A3DLimitNoTrack", {
+	createToggle(p, "Legit Aim", "A3DLimitNoTrack", {
 		lock = a3dLocked,
-		desc = "Helps only while your cursor is over the target and lets go as soon as you move off it, so you stay in control and can switch targets freely. The first approach to a new target still works normally.",
+		desc = "The assist only helps while your cursor is already on the target and lets go the moment you move off it. Your own hand does the flick; the assist just steadies the aim once you're there. Because it never drags your view to a target you weren't looking at, your movement looks like a good player's, not a lock-on, which makes it much harder to spot in spectate or recordings.",
 	})
 	Theme.conditional(p, function() return Config.A3DLimitNoTrack end, function()
 		createSlider(p, "Limit Hold (%)", "A3DLimitHold", 0, 100, 1, {
@@ -19619,6 +19739,11 @@ TitleBar.InputBegan:Connect(function(input)
 	end
 end)
 
+Theme.modeBinds = {
+	{ "WXRay", "WXRayKey", "WXRayMode" },
+	{ "VESPEnabled", "VESPKey", "VESPMode" },
+}
+
 local function inputIs(input, binding)
 	if binding == nil or binding == Enum.KeyCode.Unknown then return false end
 	if binding.EnumType == Enum.UserInputType then
@@ -19728,9 +19853,11 @@ bind(UserInputService.InputEnded, function(input)
 		Config.WFreecamTeleportOnClick = false
 		refreshAll()
 	end
-	if Config.WXRayMode == "Hold" and Config.WXRay and inputIs(input, Config.WXRayKey) then
-		Config.WXRay = false
-		refreshAll()
+	for _, b in ipairs(Theme.modeBinds) do
+		if Config[b[3]] == "Hold" and Config[b[1]] and inputIs(input, Config[b[2]]) then
+			Config[b[1]] = false
+			refreshAll()
+		end
 	end
 	if inputIs(input, Config.A3DTrackKey) and Config.A3DMode == "Hold" then
 		A3DTrackHeld = false
@@ -19853,9 +19980,12 @@ bind(UserInputService.InputBegan, function(input, gameProcessed)
 		Config.WFreecamTeleportOnClick = Config.WFreecamTPMode == "Hold" or not Config.WFreecamTeleportOnClick
 		refreshAll()
 	end
-	if not mouseBlocked and inputIs(input, Config.WXRayKey) then
-		Config.WXRay = Config.WXRayMode == "Hold" or not Config.WXRay
-		refreshAll()
+	for _, b in ipairs(Theme.modeBinds) do
+		local mode = Config[b[3]]
+		if not mouseBlocked and mode ~= "Always" and inputIs(input, Config[b[2]]) then
+			Config[b[1]] = mode == "Hold" or not Config[b[1]]
+			refreshAll()
+		end
 	end
 
 	if Config.MenuKey ~= Enum.KeyCode.Unknown and kc == Config.MenuKey then
