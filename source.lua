@@ -354,6 +354,7 @@ local Config = {
 	VESPHealthColor = Color3.fromRGB(0, 255, 0),
 	VESPTextPos = "Above Box",
 	VESPChams = false,
+	VESPChamsType = "Mesh",
 	VESPChamsMode = "Flat",
 	VESPChamsFilled = false,
 	VESPChamsColor = Color3.fromRGB(255, 255, 255),
@@ -464,6 +465,21 @@ local Config = {
 	WFreecamMode = "Toggle",
 	WFreecamTPKey = Enum.KeyCode.Unknown,
 	WFreecamTPMode = "Toggle",
+	WXRay = false,
+	WXRayKey = Enum.KeyCode.Unknown,
+	WXRayMode = "Toggle",
+	WXRayRadius = 80,
+	WXRayWalls = true,
+	WXRayTransparency = 75,
+	WXRayFloor = false,
+	WXRayItems = true,
+	WXRayItemColor = Color3.fromRGB(255, 255, 255),
+	WXRayItemOpacity = 45,
+	WXRayLabels = true,
+	MAntiAFK = false,
+	AvatarUsername = "",
+	AvatarAssetId = "",
+	AvatarKeep = true,
 	WFreecamLockCharacter = false,
 	WFreecamSpeed = 1.5,
 	WFreecamBoost = 3,
@@ -1208,6 +1224,7 @@ local TList, TCount, TRec = {}, 0, {}
 
 local H2D = {
 	sigs = {}, count = 0,
+	xrayLTM = {},
 	members = {},
 	classes = {},
 	pend = {}, pendIndex = {}, pendCount = 0, pendCursor = 1,
@@ -4371,8 +4388,9 @@ local function clear3DPool()
 end
 
 local function get3DTransparency(part)
-
-	return 1 - (1 - part.Transparency) * (1 - part.LocalTransparencyModifier)
+	local ltm = H2D.xrayLTM[part]
+	if ltm == nil then ltm = part.LocalTransparencyModifier end
+	return 1 - (1 - part.Transparency) * (1 - ltm)
 end
 
 local function add3DTarget(obj)
@@ -9962,6 +9980,7 @@ Theme.help = {
 	VESPHealthLowColor = "The color the health bar reaches when the target is almost dead. Red is the usual choice because it reads as danger or an easy kill.",
 	VESPChams = "Fills the exact shape of every target with color, even through walls. The easiest way to see where enemies are, which way they face and what pose they are in.",
 	VESPChamsColor = "The color used to fill the targets' bodies.",
+	VESPChamsType = "The shape used to draw each target. Mesh: the real body shape. Cube: a box per body part, blocky but very easy to spot. Convex: smooth rounded shapes that read well from far away. Highlight: Roblox's own glow fill with an outline, the cleanest look (Roblox only draws about 30 at once). Engine: native selection boxes around each body part, thin and light on performance.",
 	VESPChamsMode = "How the body fill looks. Flat: one solid color, the easiest to see. Shaded: keeps light and depth, so you can still read the pose and direction of the target.",
 	VESPChamsOpacity = "How solid the body fill is. Lower values let you see the real character through the color; higher values make targets stand out more.",
 	VESPChamsRendering = "Static: the fill stays the same. Pulse: the fill breathes in and out, drawing your eye to targets in busy scenes.",
@@ -10076,6 +10095,19 @@ Theme.help = {
 	WContrast = "The difference between dark and bright. More contrast makes players stand out from backgrounds.",
 	WBlur = "Blurs the screen. Mostly for screenshots and cinematic shots; keep it off while playing.",
 	WBlurSize = "How strong the blur is.",
+	WXRay = "See through walls around you. Walls inside the radius turn see-through and items nearby get a box and a name, so you can find loot, doors and buttons behind cover at a glance. Bind a key to switch it on only when you need it.",
+	WXRayRadius = "How far around you X-Ray reaches, in studs. A small radius keeps the view clean in busy maps; a big one shows more but can look crowded.",
+	WXRayWalls = "Makes walls and props inside the radius see-through so you can look behind them. Turn it off to keep walls solid and only mark items.",
+	WXRayTransparency = "How see-through the walls become. Around 70-85% keeps the room's shape readable while showing what is behind it.",
+	WXRayFloor = "Off: the floor under your feet stays solid so you don't feel like you're falling. On: floors also turn see-through, useful to spot things on the level below.",
+	WXRayItems = "Draws a box through walls around nearby items: tools, things you can pick up, and anything with a prompt or click to use it. The closest 40 are shown.",
+	WXRayItemColor = "The color of the item boxes and their names.",
+	WXRayItemOpacity = "How solid the item boxes are. Lower values keep them subtle; higher values make them pop through walls.",
+	WXRayLabels = "Shows the item's name and its distance in studs above each box, so you know what it is before walking to it.",
+	MAntiAFK = "Stops Roblox from kicking you for being idle (normally after 20 minutes). Leave it on when you step away from the game.",
+	AvatarUsername = "Type any Roblox username and press Copy Avatar to wear that player's outfit: clothes, accessories, colors and face. Only you can see the change.",
+	AvatarAssetId = "Paste the ID of a catalog item (the number in its web link) and press Add Item to wear it: hats, hair, accessories, shirts, pants or faces. Only you can see it.",
+	AvatarKeep = "Puts your custom avatar back on automatically every time you respawn.",
 	WWaypointName = "The name for the next waypoint you save, for example Spawn or Shop. Clear names make it easy to pick the right one later.",
 	WWaypointSelected = "The waypoint used by the travel and delete buttons. Choose a saved spot to go back to it.",
 	WWaypointTween = "Glides to the waypoint instead of teleporting instantly, for a smoother and less noticeable trip.",
@@ -11286,13 +11318,12 @@ function Theme.easingEditor(page, opts)
 	plot:GetPropertyChangedSignal("AbsoluteSize"):Connect(render)
 	register(render, page)
 
-	local dragging = false
+	local dragging, grab = false, nil
 	local function setFromMouse()
 		local m = UserInputService:GetMouseLocation()
-		local inset = GuiService:GetGuiInset()
-		local pos, size = plot.AbsolutePosition, plot.AbsoluteSize
-		local x = (m.X - inset.X - pos.X) / math.max(1, size.X)
-		local y = 1 - (m.Y - inset.Y - pos.Y) / math.max(1, size.Y)
+		local size = plot.AbsoluteSize
+		local x = grab.x + (m.X - grab.mx) / math.max(1, size.X)
+		local y = grab.y - (m.Y - grab.my) / math.max(1, size.Y)
 		Config.A3DEaseX1 = math.clamp(math.floor(x * 100 + 0.5) / 100, 0.02, 0.98)
 		Config.A3DEaseY1 = math.clamp(math.floor(y * 100 + 0.5) / 100, 0, 1)
 		Config.A3DEasePreset = "Custom"
@@ -11300,8 +11331,10 @@ function Theme.easingEditor(page, opts)
 	end
 	handle.MouseButton1Down:Connect(function()
 		if opts and opts.lock and opts.lock() then return end
+		local hx, hy = Flick3DState.easePoint()
+		local m = UserInputService:GetMouseLocation()
+		grab = { x = hx, y = hy, mx = m.X, my = m.Y }
 		dragging = true
-		setFromMouse()
 	end)
 	bind(UserInputService.InputChanged, function(input)
 		if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then setFromMouse() end
@@ -12192,11 +12225,32 @@ end
 function Visuals2D.hideChams(rec)
 	local h = rec.chams
 	if h and h.vp.Visible then h.vp.Visible = false end
+	Visuals2D.hideChamsAdorn(rec)
 end
 
-function Visuals2D.chamsSync(h, char, rootPart, isBot, now)
-	if h.char == char and now - h.time < 0.5 then return end
-	h.char, h.time = char, now
+function Visuals2D.chamsClone(p, vp, kind)
+	if kind == "Mesh" then return H2D.lim.ghostClone(p, vp) end
+	local c = Instance.new("Part")
+	c.Anchored = true
+	c.CanCollide = false
+	c.CanQuery = false
+	c.CanTouch = false
+	c.CastShadow = false
+	c.Material = Enum.Material.SmoothPlastic
+	c.TopSurface = Enum.SurfaceType.Smooth
+	c.BottomSurface = Enum.SurfaceType.Smooth
+	c.Color = Color3.new(1, 1, 1)
+	c.Size = p.Size
+	if kind == "Convex" then
+		local mesh = Instance.new("SpecialMesh")
+		mesh.MeshType = Enum.MeshType.Sphere
+		mesh.Parent = c
+	end
+	c.Parent = vp
+	return c
+end
+
+function Visuals2D.chamsParts(char, rootPart, isBot)
 	local list = {}
 	if char:IsA("BasePart") then
 		list[1] = char
@@ -12214,8 +12268,15 @@ function Visuals2D.chamsSync(h, char, rootPart, isBot, now)
 		end
 		if #list == 0 and rootPart then list[1] = rootPart end
 	end
+	return list
+end
+
+function Visuals2D.chamsSync(h, char, rootPart, isBot, now, kind)
+	if h.char == char and h.kind == kind and now - h.time < 0.5 then return end
+	h.char, h.time = char, now
+	local list = Visuals2D.chamsParts(char, rootPart, isBot)
 	local parts, clones = h.parts, h.clones
-	local same = #parts == #list
+	local same = #parts == #list and h.kind == kind
 	if same then
 		for i = 1, #list do
 			if parts[i] ~= list[i] or not (clones[i] and clones[i].Parent) then same = false break end
@@ -12229,8 +12290,110 @@ function Visuals2D.chamsSync(h, char, rootPart, isBot, now)
 	table.clear(clones)
 	for i = 1, #list do
 		parts[i] = list[i]
-		clones[i] = H2D.lim.ghostClone(list[i], h.vp)
+		clones[i] = Visuals2D.chamsClone(list[i], h.vp, kind)
 	end
+	h.kind = kind
+end
+
+function Visuals2D.adornHost()
+	local f = Visuals2D.adornFolder
+	if f and f.Parent then return f end
+	f = Instance.new("Folder")
+	f.Name = Theme.randomName()
+	f:SetAttribute(Theme.instTag, Theme.runId)
+	f.Parent = Gui
+	Visuals2D.adornFolder = f
+	return f
+end
+
+function Visuals2D.hideChamsAdorn(rec)
+	local a = rec.adorn
+	if not a or not a.shown then return end
+	a.shown = false
+	if a.hl then a.hl.Enabled = false end
+	for _, b in ipairs(a.boxes) do b.Visible = false end
+end
+
+function Visuals2D.sweepAdorn()
+	local stamp = Visuals2D.adornStamp or 0
+	for _, rec in pairs(Visuals2D.records) do
+		local a = rec.adorn
+		if a and a.shown and a.stamp ~= stamp then Visuals2D.hideChamsAdorn(rec) end
+	end
+	Visuals2D.adornStamp = stamp + 1
+end
+
+function Visuals2D.renderChamsAdorn(rec, char, rootPart, color, opacity, now, isBot, kind)
+	local a = rec.adorn
+	if not a or not a.folder.Parent then
+		local folder = Instance.new("Folder")
+		folder.Name = Theme.randomName()
+		folder.Parent = Visuals2D.adornHost()
+		a = { folder = folder, boxes = {}, time = -1 }
+		rec.adorn = a
+	end
+	a.stamp = Visuals2D.adornStamp or 0
+	if a.kind ~= kind then
+		a.kind, a.time, a.color = kind, -1, nil
+		if a.hl then a.hl:Destroy() a.hl = nil end
+		for _, b in ipairs(a.boxes) do b:Destroy() end
+		table.clear(a.boxes)
+	end
+	local fill = math.floor((1 - math.clamp(opacity, 0, 1)) * 100 + 0.5) / 100
+	local shaded = Config.VESPChamsMode == "Shaded"
+	local edge = shaded and color:Lerp(Color3.new(0, 0, 0), 0.55) or color
+	if kind == "Highlight" then
+		local hl = a.hl
+		if not hl or not hl.Parent then
+			hl = Instance.new("Highlight")
+			hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+			hl.Parent = a.folder
+			a.hl, a.color = hl, nil
+		end
+		if hl.Adornee ~= char then hl.Adornee = char end
+		if a.color ~= color or a.fill ~= fill or a.shade ~= shaded or not a.shown then
+			a.color, a.fill, a.shade = color, fill, shaded
+			hl.FillColor = color
+			hl.FillTransparency = fill
+			hl.OutlineColor = edge
+			hl.OutlineTransparency = shaded and 0 or 1
+		end
+		if not hl.Enabled then hl.Enabled = true end
+		a.shown = true
+		return
+	end
+	if a.char ~= char or now - a.time >= 0.5 then
+		a.char, a.time = char, now
+		local list = Visuals2D.chamsParts(char, rootPart, isBot)
+		local boxes = a.boxes
+		for i = math.max(#list, #boxes), 1, -1 do
+			local p, b = list[i], boxes[i]
+			if p then
+				if not b or not b.Parent then
+					b = Instance.new("SelectionBox")
+					b.LineThickness = 0.02
+					b.Parent = a.folder
+					boxes[i] = b
+					a.color = nil
+				end
+				if b.Adornee ~= p then b.Adornee = p end
+			elseif b then
+				b:Destroy()
+				boxes[i] = nil
+			end
+		end
+	end
+	if a.color ~= color or a.fill ~= fill or a.shade ~= shaded or not a.shown then
+		a.color, a.fill, a.shade = color, fill, shaded
+		for _, b in ipairs(a.boxes) do
+			b.Color3 = edge
+			b.SurfaceColor3 = color
+			b.SurfaceTransparency = fill
+			b.Transparency = shaded and 0 or fill
+			b.Visible = true
+		end
+	end
+	a.shown = true
 end
 
 function Visuals2D.renderChams(rec, char, rootPart, camera, color, opacity, now, isBot)
@@ -12238,8 +12401,21 @@ function Visuals2D.renderChams(rec, char, rootPart, camera, color, opacity, now,
 		Visuals2D.hideChams(rec)
 		return
 	end
+	local kind = Config.VESPChamsType or "Mesh"
+	local preview = Visuals2D.preview ~= nil and Visuals2D.preview.rec == rec
+	if kind == "Highlight" or kind == "Engine" then
+		if preview then
+			kind = kind == "Highlight" and "Mesh" or "Cube"
+		else
+			local hc = rec.chams
+			if hc and hc.vp.Visible then hc.vp.Visible = false end
+			Visuals2D.renderChamsAdorn(rec, char, rootPart, color, opacity, now, isBot, kind)
+			return
+		end
+	end
+	Visuals2D.hideChamsAdorn(rec)
 	local h = Visuals2D.chamsHost(rec)
-	Visuals2D.chamsSync(h, char, rootPart, isBot, now)
+	Visuals2D.chamsSync(h, char, rootPart, isBot, now, kind)
 	local parts, clones = h.parts, h.clones
 	for i = 1, #parts do
 		local p, c = parts[i], clones[i]
@@ -12607,6 +12783,7 @@ function Visuals2D.clearVisualRecord(player)
 	if rec.root then rec.root:Destroy() end
 	if rec.arrowRoot then rec.arrowRoot:Destroy() end
 	if rec.fillPart then rec.fillPart:Destroy() end
+	if rec.adorn then rec.adorn.folder:Destroy() end
 	Visuals2D.records[player] = nil
 end
 
@@ -14316,9 +14493,11 @@ function Visuals2D.updateVisuals2D(fullUpdate)
 			Visuals2D.allHidden = true
 		end
 		S.bestPlayer = nil
+		Visuals2D.sweepAdorn()
 	elseif fullUpdate ~= false then
 		Visuals2D.allHidden = false
 		Visuals2D.updateEntities(camera, S)
+		Visuals2D.sweepAdorn()
 	end
 
 	if crosshairOn then Visuals2D.drawCrosshair(S) end
@@ -14745,6 +14924,11 @@ function WorldState.updateWorldStep(dt)
 	end
 	if Config.WFreecamEnabled ~= WorldState.freecam.active then WorldState.setFreecam(Config.WFreecamEnabled) end
 	if Config.WFreecamLockCharacter then WorldState.setCharacterLock(true) else WorldState.setCharacterLock(false) end
+	local okX, errX = pcall(WorldState.xrayStep)
+	if not okX and not WorldState.xrayWarned then
+		WorldState.xrayWarned = true
+		warn("[Logic X-Ray] " .. tostring(errX))
+	end
 	if not WorldState.freecam.active then return end
 	local camera = workspace.CurrentCamera
 	if not camera then return end
@@ -14772,6 +14956,364 @@ function WorldState.updateWorldStep(dt)
 	camera.CameraType = Enum.CameraType.Scriptable
 	camera.CFrame = CFrame.new(WorldState.freecam.position) * rotation
 end
+
+WorldState.xrayState = { marks = {}, class = setmetatable({}, { __mode = "k" }), next = 0, classReset = 0 }
+
+function WorldState.xrayClassify(part)
+	local x = WorldState.xrayState
+	local c = x.class[part]
+	if c ~= nil then return c end
+	c = "wall"
+	local tool = part:FindFirstAncestorWhichIsA("Tool")
+	if tool then
+		c = tool
+	else
+		local node = part.Parent
+		while node and node ~= workspace do
+			if node:IsA("Model") and node:FindFirstChildOfClass("Humanoid") then
+				c = "skip"
+				break
+			end
+			node = node.Parent
+		end
+		if c == "wall" then
+			local model = part.Parent
+			local owner = model and model:IsA("Model") and model ~= workspace and model or nil
+			local use = part:FindFirstChildWhichIsA("ProximityPrompt", true) or part:FindFirstChildWhichIsA("ClickDetector")
+			if not use and owner then
+				use = owner:FindFirstChildWhichIsA("ProximityPrompt") or owner:FindFirstChildWhichIsA("ClickDetector")
+			end
+			if use or (not part.Anchored and part.Size.Magnitude < 14) then
+				c = owner or part
+			end
+		end
+	end
+	x.class[part] = c
+	return c
+end
+
+function WorldState.xrayHost()
+	local x = WorldState.xrayState
+	if x.folder and x.folder.Parent then return x.folder end
+	local f = Instance.new("Folder")
+	f.Name = Theme.randomName()
+	f:SetAttribute(Theme.instTag, Theme.runId)
+	f.Parent = Gui
+	x.folder = f
+	return f
+end
+
+function WorldState.xrayClear()
+	local x = WorldState.xrayState
+	x.active, x.next = false, 0
+	for part, orig in pairs(H2D.xrayLTM) do
+		part.LocalTransparencyModifier = orig
+	end
+	table.clear(H2D.xrayLTM)
+	for _, m in pairs(x.marks) do
+		m.box:Destroy()
+		m.tag:Destroy()
+	end
+	table.clear(x.marks)
+end
+
+function WorldState.xrayItems(items, center)
+	local x = WorldState.xrayState
+	local list = {}
+	if Config.WXRayItems ~= false then
+		for owner, part in pairs(items) do
+			local cf, size
+			if owner:IsA("Model") then
+				local ok, a, b = pcall(owner.GetBoundingBox, owner)
+				if ok then cf, size = a, b end
+			end
+			if not cf then cf, size = part.CFrame, part.Size end
+			list[#list + 1] = { owner = owner, part = part, cf = cf, size = size, d = (cf.Position - center).Magnitude }
+		end
+		table.sort(list, function(a, b) return a.d < b.d end)
+	end
+	local color = Config.WXRayItemColor or Color3.new(1, 1, 1)
+	local alpha = 1 - math.clamp((Config.WXRayItemOpacity or 45) / 100, 0.05, 1)
+	local labels = Config.WXRayLabels ~= false
+	local used = {}
+	for i = 1, math.min(#list, 40) do
+		local e = list[i]
+		local m = x.marks[e.owner]
+		if not m then
+			local folder = WorldState.xrayHost()
+			local box = Instance.new("BoxHandleAdornment")
+			box.AlwaysOnTop = true
+			box.ZIndex = 5
+			box.Parent = folder
+			local tag = Instance.new("BillboardGui")
+			tag.AlwaysOnTop = true
+			tag.Size = UDim2.fromOffset(180, 16)
+			tag.LightInfluence = 0
+			tag.Parent = folder
+			local text = Instance.new("TextLabel")
+			text.Size = UDim2.fromScale(1, 1)
+			text.BackgroundTransparency = 1
+			Theme.label(text, 14, color)
+			text.Parent = tag
+			m = { box = box, tag = tag, text = text }
+			x.marks[e.owner] = m
+		end
+		used[e.owner] = true
+		local box, tag = m.box, m.tag
+		if box.Adornee ~= e.part then box.Adornee = e.part end
+		box.CFrame = e.part.CFrame:ToObjectSpace(e.cf)
+		box.Size = e.size + Vector3.new(0.1, 0.1, 0.1)
+		box.Color3 = color
+		box.Transparency = alpha
+		if tag.Adornee ~= e.part then tag.Adornee = e.part end
+		tag.StudsOffsetWorldSpace = e.cf.Position - e.part.Position + Vector3.new(0, e.size.Y * 0.5 + 0.9, 0)
+		tag.Enabled = labels
+		if labels then
+			m.text.TextColor3 = color
+			m.text.Text = string.format("%s  %d", e.owner.Name, math.floor(e.d + 0.5))
+		end
+	end
+	for owner, m in pairs(x.marks) do
+		if not used[owner] then
+			m.box:Destroy()
+			m.tag:Destroy()
+			x.marks[owner] = nil
+		end
+	end
+end
+
+function WorldState.xrayStep()
+	local x = WorldState.xrayState
+	if not Config.WXRay then
+		if x.active then WorldState.xrayClear() end
+		return
+	end
+	local now = clock()
+	if now < x.next then return end
+	x.next = now + 0.25
+	local root = WorldState.localRootPart()
+	if not root then return end
+	x.active = true
+	local char = LocalPlayer.Character
+	local params = x.params
+	if not params then
+		params = OverlapParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		params.MaxParts = 4000
+		x.params = params
+	end
+	if x.filterChar ~= char then
+		x.filterChar = char
+		params.FilterDescendantsInstances = char and { char } or {}
+	end
+	local center = root.Position
+	local ok, found = pcall(workspace.GetPartBoundsInRadius, workspace, center, math.clamp(Config.WXRayRadius or 80, 10, 400), params)
+	if not ok or type(found) ~= "table" then return end
+	if now > x.classReset then
+		x.classReset = now + 5
+		table.clear(x.class)
+	end
+	local walls = Config.WXRayWalls ~= false
+	local floors = Config.WXRayFloor == true
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	local feet = center.Y - ((hum and hum.HipHeight or 2) + root.Size.Y * 0.5) + 0.75
+	local alpha = math.clamp((Config.WXRayTransparency or 75) / 100, 0, 0.95)
+	local ltm = H2D.xrayLTM
+	local seen, items = {}, {}
+	for _, part in ipairs(found) do
+		if part:IsA("BasePart") and not part:IsA("Terrain") and part.Transparency < 0.95 then
+			local c = WorldState.xrayClassify(part)
+			if c == "wall" then
+				if walls then
+					local cf, half = part.CFrame, part.Size * 0.5
+					local top = cf.Y + math.abs(cf.RightVector.Y) * half.X + math.abs(cf.UpVector.Y) * half.Y + math.abs(cf.LookVector.Y) * half.Z
+					if floors or top > feet then
+						seen[part] = true
+						if ltm[part] == nil then ltm[part] = part.LocalTransparencyModifier end
+						if part.LocalTransparencyModifier ~= alpha then part.LocalTransparencyModifier = alpha end
+					end
+				end
+			elseif c ~= "skip" and not items[c] then
+				items[c] = part
+			end
+		end
+	end
+	for part, orig in pairs(ltm) do
+		if not seen[part] then
+			ltm[part] = nil
+			part.LocalTransparencyModifier = orig
+		end
+	end
+	WorldState.xrayItems(items, center)
+end
+
+bind(LocalPlayer.Idled, function()
+	if not Config.MAntiAFK then return end
+	pcall(function()
+		local vu = game:GetService("VirtualUser")
+		vu:CaptureController()
+		vu:ClickButton2(Vector2.new())
+	end)
+end)
+
+WorldState.avatar = { look = nil, items = {} }
+
+function WorldState.avatarStatus(text)
+	local label = WorldState.avatar.label
+	if label and label.Parent then label.Text = text end
+end
+
+function WorldState.loadAsset(id)
+	local ok, objects = pcall(function() return game:GetObjects("rbxassetid://" .. id) end)
+	if ok and type(objects) == "table" and objects[1] then return objects end
+	local okInsert, model = pcall(function() return game:GetService("InsertService"):LoadAsset(id) end)
+	if okInsert and model then return { model } end
+	return nil
+end
+
+function WorldState.avatarItem(char, hum, item)
+	if item:IsA("Accoutrement") then
+		local ok = pcall(hum.AddAccessory, hum, item)
+		if not ok then item.Parent = char end
+		return true
+	elseif item:IsA("Shirt") or item:IsA("Pants") or item:IsA("ShirtGraphic") or item:IsA("BodyColors") then
+		local old = char:FindFirstChildOfClass(item.ClassName)
+		if old then old:Destroy() end
+		item.Parent = char
+		return true
+	elseif item:IsA("Decal") and item.Name:lower() == "face" then
+		local head = char:FindFirstChild("Head")
+		local face = head and head:FindFirstChildWhichIsA("Decal")
+		if face then
+			face.Texture = item.Texture
+			return true
+		end
+		return false
+	elseif item:IsA("CharacterMesh") then
+		if hum.RigType == Enum.HumanoidRigType.R6 then
+			item.Parent = char
+			return true
+		end
+		return false
+	end
+	local any = false
+	for _, child in ipairs(item:GetChildren()) do
+		if WorldState.avatarItem(char, hum, child) then any = true end
+	end
+	return any
+end
+
+function WorldState.avatarStrip(char)
+	for _, d in ipairs(char:GetChildren()) do
+		if d:IsA("Accoutrement") or d:IsA("Shirt") or d:IsA("Pants") or d:IsA("ShirtGraphic")
+			or d:IsA("BodyColors") or d:IsA("CharacterMesh") then
+			d:Destroy()
+		end
+	end
+end
+
+function WorldState.avatarApply(char)
+	local A = WorldState.avatar
+	char = char or LocalPlayer.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not hum then return false end
+	if A.look then
+		WorldState.avatarStrip(char)
+		WorldState.avatarItem(char, hum, A.look:Clone())
+	end
+	for _, item in ipairs(A.items) do
+		WorldState.avatarItem(char, hum, item:Clone())
+	end
+	return true
+end
+
+function WorldState.avatarCopy()
+	local name = tostring(Config.AvatarUsername or ""):match("^%s*(.-)%s*$")
+	if name == "" then
+		WorldState.avatarStatus("Type a username first.")
+		return
+	end
+	WorldState.avatarStatus("Loading " .. name .. "...")
+	task.spawn(function()
+		local okId, id = pcall(Players.GetUserIdFromNameAsync, Players, name)
+		if not okId or not id then
+			WorldState.avatarStatus("Username not found: " .. name)
+			return
+		end
+		local okLook, look = pcall(Players.GetCharacterAppearanceAsync, Players, id)
+		if not okLook or not look then
+			WorldState.avatarStatus("Could not load the avatar of " .. name .. ".")
+			return
+		end
+		WorldState.avatar.look = look
+		table.clear(WorldState.avatar.items)
+		if WorldState.avatarApply() then
+			WorldState.avatarStatus("Wearing " .. name .. "'s avatar.")
+		else
+			WorldState.avatarStatus("Saved. It will be applied when you spawn.")
+		end
+	end)
+end
+
+function WorldState.avatarAdd()
+	local id = tostring(Config.AvatarAssetId or ""):match("%d+")
+	if not id then
+		WorldState.avatarStatus("Paste a numeric asset ID first.")
+		return
+	end
+	WorldState.avatarStatus("Loading item " .. id .. "...")
+	task.spawn(function()
+		local objects = WorldState.loadAsset(id)
+		local char = LocalPlayer.Character
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if not objects then
+			WorldState.avatarStatus("Item " .. id .. " could not be loaded.")
+			return
+		end
+		if not hum then
+			WorldState.avatarStatus("Spawn first, then add the item.")
+			return
+		end
+		local any = false
+		for _, object in ipairs(objects) do
+			local copy = object:Clone()
+			if WorldState.avatarItem(char, hum, object) then
+				any = true
+				table.insert(WorldState.avatar.items, copy)
+			end
+		end
+		WorldState.avatarStatus(any and ("Added item " .. id .. ".") or ("Item " .. id .. " is not something you can wear."))
+	end)
+end
+
+function WorldState.avatarReset()
+	local A = WorldState.avatar
+	A.look = nil
+	table.clear(A.items)
+	WorldState.avatarStatus("Restoring your avatar...")
+	task.spawn(function()
+		local char = LocalPlayer.Character
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		local ok, look = pcall(Players.GetCharacterAppearanceAsync, Players, LocalPlayer.UserId)
+		if not ok or not look or not hum then
+			WorldState.avatarStatus("Your avatar comes back on your next respawn.")
+			return
+		end
+		WorldState.avatarStrip(char)
+		WorldState.avatarItem(char, hum, look)
+		WorldState.avatarStatus("Your own avatar is back.")
+	end)
+end
+
+bind(LocalPlayer.CharacterAdded, function(char)
+	local A = WorldState.avatar
+	if not Config.AvatarKeep or (not A.look and #A.items == 0) then return end
+	task.spawn(function()
+		char:WaitForChild("Humanoid", 10)
+		task.wait(0.5)
+		if char.Parent then WorldState.avatarApply(char) end
+	end)
+end)
 
 function WorldState.gotoWaypoint()
 	local waypoint = WorldState.waypoints[Config.WWaypointSelected]
@@ -15363,6 +15905,9 @@ function WorldState.restoreWorldState()
 	if WorldState.blurEffect then WorldState.blurEffect:Destroy() WorldState.blurEffect = nil end
 	Config.WMaxZoom = false
 	WorldState.applyMaxZoom()
+	WorldState.xrayClear()
+	if WorldState.xrayState.folder then WorldState.xrayState.folder:Destroy() end
+	if Visuals2D.adornFolder then Visuals2D.adornFolder:Destroy() end
 	if Visuals2D.overlay then Visuals2D.overlay:Destroy() end
 end
 
@@ -15547,6 +16092,7 @@ do
 	})
 	Theme.conditional(p, function() return Config.VESPChams end, function()
 		Visuals2D.createColorButton(p, "Chams Color", "VESPChamsColor")
+		createCycle(p, "Type", "VESPChamsType", { "Cube", "Convex", "Highlight", "Mesh", "Engine" })
 		createCycle(p, "Shading", "VESPChamsMode", { "Flat", "Shaded" }, {
 			desc = "Flat: one solid color, very easy to see. Shaded: keeps light and depth so you can still read the target's pose and direction.",
 		})
@@ -15718,7 +16264,7 @@ end
 
 newSidebarGroups("Misc", {
 	{ key = "Character", title = "Character", open = true,
-		seq = { "Movement", "Rotation", "Advanced", "Air", "Waypoints", "Control" },
+		seq = { "Movement", "Rotation", "Advanced", "Air", "Waypoints", "Control", "Avatar" },
 		parent = { Rotation = "Movement", Advanced = "Movement", Air = "Movement" } },
 	{ key = "Camera", title = "Camera", open = true },
 	{ key = "Environment", title = "Environment", open = true },
@@ -15791,6 +16337,35 @@ do
 			if mode == "Hold" then Config.WFreecamTeleportOnClick = false end
 		end,
 	})
+
+	createSection(p, "Idle")
+	createToggle(p, "Anti AFK", "MAntiAFK")
+end
+
+do
+	local p = newPage(WORLD, "Character Avatar")
+	createSection(p, "Copy Avatar")
+	createTextBox(p, "Username", "AvatarUsername")
+	createButton(p, "Copy Avatar", Theme.Elem, WorldState.avatarCopy)
+
+	createSection(p, "Add Item")
+	createTextBox(p, "Asset ID", "AvatarAssetId")
+	createButton(p, "Add Item", Theme.Elem, WorldState.avatarAdd)
+
+	createSection(p, "Options")
+	createToggle(p, "Keep On Respawn", "AvatarKeep")
+	createButton(p, "Reset To My Avatar", Theme.Off, WorldState.avatarReset)
+	local status = Instance.new("TextLabel")
+	status.Size = UDim2.new(1, 0, 0, 0)
+	status.AutomaticSize = Enum.AutomaticSize.Y
+	status.BackgroundTransparency = 1
+	status.TextWrapped = true
+	status.TextXAlignment = Enum.TextXAlignment.Left
+	status.Text = "Changes are only visible to you."
+	Theme.label(status, 14, Theme.Sub)
+	status.LayoutOrder = nextOrder(p)
+	status.Parent = p.frame
+	WorldState.avatar.label = status
 end
 
 do
@@ -15853,6 +16428,34 @@ do
 	createToggle(p, "Enabled", "WBlur")
 	Theme.conditional(p, function() return Config.WBlur end, function()
 		createSlider(p, "Blur Strength", "WBlurSize", 1, 56, 1)
+	end)
+end
+
+do
+	local p = newPage(WORLD, "Environment X-Ray")
+	createSection(p, "X-Ray")
+	Theme.keyToggle(p, "Enabled", "WXRay", "WXRayKey", "WXRayMode", { "Toggle", "Hold" }, {
+		onMode = function(mode)
+			if mode == "Hold" then Config.WXRay = false end
+		end,
+	})
+	Theme.conditional(p, function() return Config.WXRay end, function()
+		createSlider(p, "Radius (studs)", "WXRayRadius", 10, 400, 5)
+	end)
+
+	createSection(p, "Walls")
+	createToggle(p, "See Through Walls", "WXRayWalls")
+	Theme.conditional(p, function() return Config.WXRayWalls end, function()
+		createSlider(p, "Wall Transparency (%)", "WXRayTransparency", 10, 95, 1)
+		createToggle(p, "Include Floor", "WXRayFloor")
+	end)
+
+	createSection(p, "Items")
+	createToggle(p, "Mark Items", "WXRayItems")
+	Theme.conditional(p, function() return Config.WXRayItems end, function()
+		Visuals2D.createColorButton(p, "Item Color", "WXRayItemColor")
+		createSlider(p, "Box Opacity (%)", "WXRayItemOpacity", 5, 100, 1)
+		createToggle(p, "Names And Distance", "WXRayLabels")
 	end)
 end
 
@@ -18550,6 +19153,10 @@ bind(UserInputService.InputEnded, function(input)
 		Config.WFreecamTeleportOnClick = false
 		refreshAll()
 	end
+	if Config.WXRayMode == "Hold" and Config.WXRay and inputIs(input, Config.WXRayKey) then
+		Config.WXRay = false
+		refreshAll()
+	end
 	if inputIs(input, Config.A3DTrackKey) and Config.A3DMode == "Hold" then
 		A3DTrackHeld = false
 		A3DTrackActive = false
@@ -18669,6 +19276,10 @@ bind(UserInputService.InputBegan, function(input, gameProcessed)
 	end
 	if not mouseBlocked and inputIs(input, Config.WFreecamTPKey) then
 		Config.WFreecamTeleportOnClick = Config.WFreecamTPMode == "Hold" or not Config.WFreecamTeleportOnClick
+		refreshAll()
+	end
+	if not mouseBlocked and inputIs(input, Config.WXRayKey) then
+		Config.WXRay = Config.WXRayMode == "Hold" or not Config.WXRay
 		refreshAll()
 	end
 
