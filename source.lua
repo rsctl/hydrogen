@@ -2081,83 +2081,275 @@ do
 	end
 end
 
-function Theme.broadcast(message)
-	local old = Screen:FindFirstChild("LogicBroadcast")
-	if old then old:Destroy() end
-	local toast = Instance.new("TextButton")
-	toast.Name = "LogicBroadcast"
-	toast.AnchorPoint = Vector2.new(0.5, 0)
-	toast.Position = UDim2.new(0.5, 0, 0, 70)
-	toast.Size = UDim2.fromOffset(340, 0)
-	toast.AutomaticSize = Enum.AutomaticSize.Y
-	toast.BackgroundColor3 = Theme.Window
-	toast.BorderSizePixel = 0
-	toast.AutoButtonColor = false
-	toast.Selectable = false
-	toast.Text = ""
-	toast.ZIndex = 900
-	local inner = Instance.new("Frame")
-	inner.Position = UDim2.fromOffset(1, 1)
-	inner.Size = UDim2.new(1, -2, 0, 0)
-	inner.AutomaticSize = Enum.AutomaticSize.Y
-	inner.BackgroundColor3 = Theme.Body
-	inner.BorderSizePixel = 0
-	inner.ZIndex = 901
-	inner.Parent = toast
-	local pad = Instance.new("UIPadding")
-	pad.PaddingTop = UDim.new(0, 2)
-	pad.PaddingBottom = UDim.new(0, 9)
-	pad.PaddingLeft = UDim.new(0, 9)
-	pad.PaddingRight = UDim.new(0, 9)
-	pad.Parent = inner
+function Theme.notifyHost()
+	local host = Theme.notifyGui
+	if host and host.Parent then return host end
+	host = Instance.new("ScreenGui")
+	host.Name = Theme.randomName()
+	host:SetAttribute(Theme.instTag, Theme.runId)
+	host.ResetOnSpawn = false
+	host.IgnoreGuiInset = true
+	host.DisplayOrder = 150
+	host.ZIndexBehavior = Enum.ZIndexBehavior.Global
+	host.Parent = Gui
+	local stack = Instance.new("Frame")
+	stack.Name = "Toasts"
+	stack.AnchorPoint = Vector2.new(1, 1)
+	stack.Position = UDim2.new(1, -14, 1, -14)
+	stack.Size = UDim2.new(0, 270, 1, -28)
+	stack.BackgroundTransparency = 1
+	stack.Parent = host
 	local layout = Instance.new("UIListLayout")
 	layout.SortOrder = Enum.SortOrder.LayoutOrder
-	layout.Padding = UDim.new(0, 5)
-	layout.Parent = inner
-	local head = Instance.new("TextLabel")
-	head.Size = UDim2.new(1, 0, 0, 22)
-	head.BackgroundTransparency = 1
-	head.Text = "Logic  -  Broadcast"
-	head.TextXAlignment = Enum.TextXAlignment.Left
-	Theme.label(head, 17, Theme.TitleText)
-	head.LayoutOrder = 1
-	head.ZIndex = 902
-	head.Parent = inner
-	local line = Instance.new("Frame")
-	line.Size = UDim2.new(1, 0, 0, 1)
-	line.BackgroundColor3 = Theme.Section
-	line.BorderSizePixel = 0
-	line.LayoutOrder = 2
-	line.ZIndex = 902
-	line.Parent = inner
-	local body = Instance.new("TextLabel")
+	layout.VerticalAlignment = Enum.VerticalAlignment.Bottom
+	layout.Padding = UDim.new(0, 6)
+	layout.Parent = stack
+	Theme.notifyGui, Theme.notifyStack, Theme.notifyCount = host, stack, 0
+	return host
+end
+
+function Theme.noticeCard(parent, width, title, tag, z)
+	z = z or 900
+	local card = Instance.new("TextButton")
+	card.Size = UDim2.fromOffset(width, 0)
+	card.AutomaticSize = Enum.AutomaticSize.Y
+	card.BackgroundColor3 = Theme.Body
+	card.BorderSizePixel = 0
+	card.AutoButtonColor = false
+	card.Selectable = false
+	card.Text = ""
+	card.ZIndex = z
+	card.Parent = parent
+	Theme.border(card, Theme.Border)
+	local accent = Instance.new("Frame")
+	accent.Size = UDim2.new(1, 0, 0, 2)
+	accent.BackgroundColor3 = Theme.Accent
+	accent.BorderSizePixel = 0
+	accent.ZIndex = z + 1
+	accent.Parent = card
+	local body = Instance.new("Frame")
+	body.Position = UDim2.fromOffset(0, 2)
 	body.Size = UDim2.new(1, 0, 0, 0)
 	body.AutomaticSize = Enum.AutomaticSize.Y
 	body.BackgroundTransparency = 1
-	body.TextWrapped = true
-	body.TextXAlignment = Enum.TextXAlignment.Left
-	body.Text = message
-	Theme.label(body, 15, Color3.new(1, 1, 1))
-	body.LayoutOrder = 3
-	body.ZIndex = 902
-	body.Parent = inner
-	local hint = Instance.new("TextLabel")
-	hint.Size = UDim2.new(1, 0, 0, 14)
-	hint.BackgroundTransparency = 1
-	hint.Text = "Click to close"
-	hint.TextXAlignment = Enum.TextXAlignment.Right
-	Theme.label(hint, 13, Theme.Sub)
-	hint.LayoutOrder = 4
-	hint.ZIndex = 902
-	hint.Parent = inner
-	local function fit()
-		toast.Size = UDim2.fromOffset(340, inner.AbsoluteSize.Y + 2)
+	body.ZIndex = z + 1
+	body.Parent = card
+	local pad = Instance.new("UIPadding")
+	pad.PaddingBottom = UDim.new(0, 8)
+	pad.PaddingLeft = UDim.new(0, 10)
+	pad.PaddingRight = UDim.new(0, 10)
+	pad.Parent = body
+	local layout = Instance.new("UIListLayout")
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Padding = UDim.new(0, 5)
+	layout.Parent = body
+	local head = Instance.new("Frame")
+	head.Size = UDim2.new(1, 0, 0, 24)
+	head.BackgroundTransparency = 1
+	head.LayoutOrder = 1
+	head.ZIndex = z + 2
+	head.Parent = body
+	local titleLabel = Instance.new("TextLabel")
+	titleLabel.Size = UDim2.new(1, -80, 1, 0)
+	titleLabel.BackgroundTransparency = 1
+	titleLabel.TextXAlignment = Enum.TextXAlignment.Left
+	titleLabel.TextTruncate = Enum.TextTruncate.AtEnd
+	titleLabel.Text = title
+	Theme.label(titleLabel, 16, Theme.TitleText)
+	titleLabel.ZIndex = z + 2
+	titleLabel.Parent = head
+	local pill = Instance.new("TextLabel")
+	pill.AnchorPoint = Vector2.new(1, 0.5)
+	pill.Position = UDim2.new(1, 0, 0.5, 0)
+	pill.Size = UDim2.fromOffset(0, 15)
+	pill.AutomaticSize = Enum.AutomaticSize.X
+	pill.BackgroundColor3 = Theme.Elem
+	pill.BorderSizePixel = 0
+	pill.Text = tag or "LOGIC"
+	Theme.label(pill, 12, Theme.Sub)
+	pill.ZIndex = z + 2
+	pill.Parent = head
+	Theme.border(pill, Theme.Border)
+	local pillPad = Instance.new("UIPadding")
+	pillPad.PaddingLeft = UDim.new(0, 5)
+	pillPad.PaddingRight = UDim.new(0, 5)
+	pillPad.Parent = pill
+	local line = Instance.new("Frame")
+	line.Size = UDim2.new(1, 0, 0, 1)
+	line.BackgroundColor3 = Theme.Section
+	line.BackgroundTransparency = 0.5
+	line.BorderSizePixel = 0
+	line.LayoutOrder = 2
+	line.ZIndex = z + 2
+	line.Parent = body
+	local n = 2
+	local function add(inst)
+		n += 1
+		inst.LayoutOrder = n
+		inst.ZIndex = z + 2
+		inst.Parent = body
+		return inst
 	end
-	inner:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
-	toast.MouseButton1Click:Connect(function() toast:Destroy() end)
-	toast.Parent = Screen
-	fit()
-	task.delay(20, function() if toast.Parent then toast:Destroy() end end)
+	local function text(value, size, color, align)
+		local t = Instance.new("TextLabel")
+		t.Size = UDim2.new(1, 0, 0, 0)
+		t.AutomaticSize = Enum.AutomaticSize.Y
+		t.BackgroundTransparency = 1
+		t.TextWrapped = true
+		t.TextXAlignment = align or Enum.TextXAlignment.Left
+		t.Text = value
+		Theme.label(t, size or 15, color or Theme.Text)
+		return add(t)
+	end
+	local function timer(seconds)
+		local track = Instance.new("Frame")
+		track.Size = UDim2.new(1, 0, 0, 2)
+		track.BackgroundColor3 = Theme.FrameLine
+		track.BorderSizePixel = 0
+		add(track)
+		local fill = Instance.new("Frame")
+		fill.Size = UDim2.fromScale(1, 1)
+		fill.BackgroundColor3 = Theme.SliderTop
+		fill.BorderSizePixel = 0
+		fill.ZIndex = z + 3
+		fill.Parent = track
+		TweenService:Create(fill, TweenInfo.new(seconds, Enum.EasingStyle.Linear), { Size = UDim2.fromScale(0, 1) }):Play()
+		return track
+	end
+	return card, { add = add, text = text, timer = timer, title = titleLabel, pill = pill, accent = accent }
+end
+
+function Theme.notify(title, message, opts)
+	opts = opts or {}
+	Theme.notifyHost()
+	local stack = Theme.notifyStack
+	local live = {}
+	for _, child in ipairs(stack:GetChildren()) do
+		if child:IsA("Frame") then table.insert(live, child) end
+	end
+	table.sort(live, function(a, b) return a.LayoutOrder < b.LayoutOrder end)
+	for i = 1, #live - 3 do live[i]:Destroy() end
+	Theme.notifyCount += 1
+	local seconds = opts.duration or 5
+	local slot = Instance.new("Frame")
+	slot.Size = UDim2.new(1, 0, 0, 0)
+	slot.AutomaticSize = Enum.AutomaticSize.Y
+	slot.BackgroundTransparency = 1
+	slot.LayoutOrder = Theme.notifyCount
+	slot.Parent = stack
+	local card, ui = Theme.noticeCard(slot, 270, title, opts.tag or "LOGIC")
+	card.Position = UDim2.fromOffset(290, 0)
+	ui.text(message, 14, Theme.Text)
+	if opts.detail then ui.text(opts.detail, 13, Theme.Sub) end
+	ui.timer(seconds)
+	TweenService:Create(card, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Position = UDim2.fromOffset(0, 0) }):Play()
+	local closed = false
+	local function close()
+		if closed then return end
+		closed = true
+		if not slot.Parent then return end
+		local tween = TweenService:Create(card, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Position = UDim2.fromOffset(290, 0) })
+		tween.Completed:Connect(function() slot:Destroy() end)
+		tween:Play()
+	end
+	card.MouseButton1Click:Connect(close)
+	task.delay(seconds, close)
+	return close
+end
+
+function Theme.broadcast(message)
+	local host = Theme.notifyHost()
+	local old = host:FindFirstChild("LogicBroadcast")
+	if old then old:Destroy() end
+	local holder = Instance.new("Frame")
+	holder.Name = "LogicBroadcast"
+	holder.AnchorPoint = Vector2.new(0.5, 0)
+	holder.Position = UDim2.new(0.5, 0, 0, -140)
+	holder.Size = UDim2.fromOffset(380, 0)
+	holder.AutomaticSize = Enum.AutomaticSize.Y
+	holder.BackgroundTransparency = 1
+	holder.Parent = host
+	local card, ui = Theme.noticeCard(holder, 380, "Message from the Logic team", "BROADCAST", 920)
+	ui.accent.BackgroundColor3 = Theme.TitleText
+	ui.accent.Size = UDim2.new(1, 0, 0, 3)
+	ui.text(message, 16, Color3.new(1, 1, 1))
+	ui.text(os.date("%H:%M") .. "   -   Click to close", 13, Theme.Sub, Enum.TextXAlignment.Right)
+	ui.timer(20)
+	TweenService:Create(holder, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Position = UDim2.new(0.5, 0, 0, 64) }):Play()
+	local closed = false
+	local function close()
+		if closed then return end
+		closed = true
+		if not holder.Parent then return end
+		local tween = TweenService:Create(holder, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Position = UDim2.new(0.5, 0, 0, -160) })
+		tween.Completed:Connect(function() holder:Destroy() end)
+		tween:Play()
+	end
+	card.MouseButton1Click:Connect(close)
+	task.delay(20, close)
+end
+
+Theme.alertTitles = {
+	banned = "Account Banned",
+	closed = "Session Closed",
+	replaced = "Session Replaced",
+	revoked = "License Revoked",
+	expired = "License Expired",
+	deleted = "Account Deleted",
+	ended = "Session Ended",
+	suspended = "License Suspended",
+	timeout = "Connection Lost",
+}
+
+function Theme.alert(kind, message, reason)
+	local host = Theme.notifyHost()
+	local old = host:FindFirstChild("LogicAlert")
+	if old then old:Destroy() end
+	Theme.alertOpen = true
+	local shade = Instance.new("TextButton")
+	shade.Name = "LogicAlert"
+	shade.Size = UDim2.fromScale(1, 1)
+	shade.BackgroundColor3 = Color3.new(0, 0, 0)
+	shade.BackgroundTransparency = 1
+	shade.BorderSizePixel = 0
+	shade.AutoButtonColor = false
+	shade.Selectable = false
+	shade.Text = ""
+	shade.ZIndex = 950
+	shade.Parent = host
+	TweenService:Create(shade, TweenInfo.new(0.25), { BackgroundTransparency = 0.45 }):Play()
+	local holder = Instance.new("Frame")
+	holder.AnchorPoint = Vector2.new(0.5, 0.5)
+	holder.Position = UDim2.fromScale(0.5, 0.46)
+	holder.Size = UDim2.fromOffset(340, 0)
+	holder.AutomaticSize = Enum.AutomaticSize.Y
+	holder.BackgroundTransparency = 1
+	holder.ZIndex = 951
+	holder.Parent = shade
+	local card, ui = Theme.noticeCard(holder, 340, Theme.alertTitles[kind] or "Logic", "LOGIC", 952)
+	ui.accent.BackgroundColor3 = Theme.Off
+	ui.text(message, 16, Color3.new(1, 1, 1))
+	if reason and reason ~= "" then ui.text("Reason: " .. reason, 14, Theme.Text) end
+	ui.text("Logic was unloaded from this game. Your settings and configs are kept.", 13, Theme.Sub)
+	local button = Instance.new("TextButton")
+	button.Size = UDim2.new(1, 0, 0, 24)
+	button.BackgroundColor3 = Theme.Elem
+	button.BorderSizePixel = 0
+	button.AutoButtonColor = false
+	button.Selectable = false
+	button.Text = "Close"
+	Theme.label(button, 15, Theme.Text)
+	Theme.border(button, Theme.Border)
+	ui.add(button)
+	button.MouseEnter:Connect(function() button.BackgroundColor3 = Theme.Hover end)
+	button.MouseLeave:Connect(function() button.BackgroundColor3 = Theme.Elem end)
+	local function close()
+		Theme.alertOpen = false
+		if shade.Parent then shade:Destroy() end
+		if not Screen.Parent and host.Parent then host:Destroy() end
+	end
+	button.MouseButton1Click:Connect(close)
+	task.delay(60, close)
 end
 
 do
@@ -2580,11 +2772,13 @@ do
                     )
                     if heartbeatData and heartbeatData.state == "suspended" then
                         Auth.invalidReason = "License suspended permanently."
+                        pcall(Theme.alert, "suspended", "Your Logic license was suspended.")
                         Auth.invalid = true
                         warn("[Logic Auth] License suspended. A new license is required.")
                         break
                     elseif statusCode == 403 or (heartbeatData and heartbeatData.error == "session_ended") then
                         Auth.invalidReason = "Application session ended."
+                        pcall(Theme.alert, "ended", "Your Logic session ended.")
                         Auth.invalid = true
                         warn("[Logic Auth] Session ended by the server.")
                         break
@@ -2592,6 +2786,7 @@ do
                         Auth.lastServerOk = os.clock()
                     elseif os.clock() - Auth.lastServerOk >= Auth.timeoutSeconds then
                         Auth.invalidReason = "Authentication server timeout."
+                        pcall(Theme.alert, "timeout", "Logic could not reach its server for too long, so it was unloaded to stay safe.")
                         Auth.invalid = true
                         warn("[Logic Auth] Server heartbeat timed out; unloading protected features.")
                         break
@@ -2624,15 +2819,14 @@ do
                     end
                     if type(state) == "string" and state ~= "active" and messages[state] then
                         local text = messages[state]
+                        local reason = state == "banned" and type(data.reason) == "string" and data.reason ~= "" and data.reason or nil
                         if state == "banned" then
-                            text = text .. ((type(data.reason) == "string" and data.reason ~= "") and (": " .. data.reason .. ".") or ".")
+                            text = text .. (reason and (": " .. reason .. ".") or ".")
                         end
                         Auth.invalidReason = text
-                        Auth.invalid = true
                         warn("[Logic Auth] " .. text)
-                        pcall(function()
-                            game:GetService("StarterGui"):SetCore("SendNotification", { Title = "Logic", Text = text, Duration = 10 })
-                        end)
+                        pcall(Theme.alert, state, state == "banned" and "Your Logic account was banned." or messages[state], reason)
+                        Auth.invalid = true
                         break
                     end
                 end
@@ -17127,6 +17321,7 @@ local function selfDestruct()
 		end)
 	end
 	if Theme.cursorRestore then pcall(Theme.cursorRestore) end
+	if Theme.notifyGui and not Theme.alertOpen then Theme.notifyGui:Destroy() end
 
 	for _, c in ipairs(Connections) do
 		if c.Connected then c:Disconnect() end
@@ -18381,7 +18576,47 @@ do
 			label.BackgroundTransparency = 1; label.TextXAlignment = Enum.TextXAlignment.Left
 			label.TextTruncate = Enum.TextTruncate.AtEnd
 			Theme.label(label, 14); label.Parent = button
-			local r = { button = button, stroke = stroke, bar = bar, text = label, hover = false }
+			local badge = Instance.new("TextButton")
+			badge.Name = "AutoBadge"
+			badge.AnchorPoint = Vector2.new(1, 0.5)
+			badge.Position = UDim2.new(1, -4, 0.5, 0)
+			badge.Size = UDim2.fromOffset(62, 14)
+			badge.BackgroundColor3 = Theme.Well
+			badge.BorderSizePixel = 0
+			badge.AutoButtonColor = false; badge.Selectable = false
+			badge.Text = ""; badge.ZIndex = 3; badge.Visible = false
+			badge.Parent = button
+			local badgeStroke = Theme.border(badge, Theme.Border)
+			local dot = Instance.new("Frame")
+			dot.AnchorPoint = Vector2.new(0, 0.5)
+			dot.Position = UDim2.new(0, 5, 0.5, 0)
+			dot.Size = UDim2.fromOffset(6, 6)
+			dot.BorderSizePixel = 0; dot.ZIndex = 4; dot.Parent = badge
+			Instance.new("UICorner", dot).CornerRadius = UDim.new(1, 0)
+			local dotRing = Instance.new("UIStroke")
+			dotRing.Thickness = 1; dotRing.Parent = dot
+			local badgeText = Instance.new("TextLabel")
+			badgeText.Position = UDim2.fromOffset(15, 0)
+			badgeText.Size = UDim2.new(1, -17, 1, 0)
+			badgeText.BackgroundTransparency = 1
+			badgeText.TextXAlignment = Enum.TextXAlignment.Left
+			Theme.label(badgeText, 12, Theme.Sub)
+			badgeText.ZIndex = 4; badgeText.Parent = badge
+			local r = { button = button, stroke = stroke, bar = bar, text = label, hover = false,
+				badge = badge, badgeStroke = badgeStroke, dot = dot, dotRing = dotRing, badgeText = badgeText }
+			bind(RunService.Heartbeat, function()
+				if badge.Visible and state.autoLive then
+					dot.BackgroundTransparency = 0.35 - 0.35 * math.cos(clock() * 4)
+				end
+			end)
+			badge.MouseButton1Click:Connect(function()
+				closeMenu()
+				if state.autoToggle then state.autoToggle() end
+			end)
+			badge.MouseEnter:Connect(function()
+				report(state.autoLive and "LIVE: every change you make is saved to this game's auto config. Click to pause."
+					or "PAUSED: changes are not saved to this game's auto config. Click to resume live saving.")
+			end)
 			rows[i] = r
 			button.MouseEnter:Connect(function() r.hover = true; render() end)
 			button.MouseLeave:Connect(function() r.hover = false; render() end)
@@ -18454,6 +18689,18 @@ do
 				r.button.BackgroundColor3 = dragging and Theme.Well or Theme.Elem
 				r.stroke.Enabled = picked
 				r.stroke.Color = dragging and Theme.Accent or Theme.Border
+				local isAuto = state.autoName == name
+				r.badge.Visible = isAuto
+				r.text.Size = UDim2.new(1, isAuto and -76 or -12, 1, 0)
+				if isAuto then
+					local on = state.autoLive == true
+					r.badgeText.Text = on and "LIVE" or "PAUSED"
+					r.badgeText.TextColor3 = on and Theme.Text or Theme.Sub
+					r.badgeStroke.Color = on and Theme.Accent or Theme.Border
+					r.dot.BackgroundColor3 = on and Theme.Text or Theme.Well
+					r.dot.BackgroundTransparency = 0
+					r.dotRing.Color = on and Theme.Text or Theme.Sub
+				end
 			end
 			for i = #state.files + 1, #rows do rows[i].button.Visible = false end
 			empty.Visible = #state.files == 0
@@ -18592,43 +18839,61 @@ do
 	local auto = {
 		settingsPath = "Logic/AutoConfig.json",
 		enabled = true,
+		paused = {},
 		gameId = (game.GameId ~= 0 and game.GameId) or game.PlaceId,
 		name = nil,
 		profile = nil,
 		dirty = false,
-		state = "Not saved yet",
+		changedAt = 0,
+		state = "Waiting for the first check",
 	}
+	auto.key = tostring(auto.gameId)
 	local function autoReadSettings()
 		if type(readfile) ~= "function" then return end
 		local ok, raw = pcall(readfile, auto.settingsPath)
 		if not ok or type(raw) ~= "string" then return end
 		local okJson, data = pcall(function() return http:JSONDecode(raw) end)
-		if okJson and type(data) == "table" and type(data.enabled) == "boolean" then auto.enabled = data.enabled end
+		if not okJson or type(data) ~= "table" then return end
+		if type(data.enabled) == "boolean" then auto.enabled = data.enabled end
+		if type(data.paused) == "table" then
+			for k, v in pairs(data.paused) do if v == true then auto.paused[tostring(k)] = true end end
+		end
 	end
 	local function autoWriteSettings()
 		if type(writefile) ~= "function" then return end
 		pcall(makefolder, "Logic")
-		pcall(writefile, auto.settingsPath, http:JSONEncode({ enabled = auto.enabled }))
+		pcall(writefile, auto.settingsPath, http:JSONEncode({ enabled = auto.enabled, paused = auto.paused }))
+	end
+	local function autoLive()
+		return auto.enabled and not auto.paused[auto.key]
 	end
 	local function autoGameOf(name)
 		local ok, raw = pcall(readfile, path(name))
 		if not ok or type(raw) ~= "string" then return nil end
 		local okJson, data = pcall(function() return http:JSONDecode(raw) end)
-		if okJson and type(data) == "table" and type(data.game) == "table" then return data.game.gameId end
+		if okJson and type(data) == "table" and type(data.game) == "table" and data.game.gameId ~= nil then
+			return tostring(data.game.gameId)
+		end
 		return nil
 	end
 	local function autoFind()
-		if auto.profile and table.find(state.files, auto.profile) and autoGameOf(auto.profile) == auto.gameId then
+		if auto.profile and table.find(state.files, auto.profile) and autoGameOf(auto.profile) == auto.key then
 			return auto.profile
 		end
 		auto.profile = nil
 		for _, name in ipairs(state.files) do
-			if autoGameOf(name) == auto.gameId then
+			if autoGameOf(name) == auto.key then
 				auto.profile = name
 				return name
 			end
 		end
 		return nil
+	end
+	local function autoShow()
+		state.autoName = auto.enabled and auto.profile or nil
+		state.autoLive = autoLive()
+		for _, render in ipairs(state.lists) do render() end
+		UIDirty = true
 	end
 	local function autoSave(reason)
 		if type(writefile) ~= "function" or not ready() then return false end
@@ -18641,19 +18906,24 @@ do
 		if not encoded then return false end
 		local name = autoFind()
 		local created = name == nil
-		if created then name = uniqueName("Auto_" .. (auto.name or ("Place_" .. tostring(game.PlaceId)))) end
+		if created then
+			refreshFiles()
+			name = uniqueName("Auto_" .. (auto.name or ("Place_" .. tostring(game.PlaceId))))
+		end
 		if not pcall(writefile, path(name), final) then return false end
 		auto.profile = name
 		auto.dirty = false
-		auto.state = (created and "Created " or "Updated ") .. name .. " at " .. os.date("%H:%M:%S")
+		auto.state = (created and "Created " or "Saved to ") .. name .. " at " .. os.date("%H:%M:%S")
 		if created then
 			refreshFiles()
 			placeAfter(name, nil)
+			saveOrder()
 			report("Game config created: " .. name)
-		elseif reason ~= "exit" then
-			report("Game config updated: " .. name)
+			if reason ~= "start" then
+				Theme.notify("Auto config created", name .. " will keep every change you make in this game.", { tag = "CONFIG" })
+			end
 		end
-		UIDirty = true
+		autoShow()
 		return true
 	end
 	local function autoSnapshot()
@@ -18673,7 +18943,23 @@ do
 		return false
 	end
 	local function autoExit()
-		if auto.enabled and auto.dirty then autoSave("exit") end
+		if autoLive() and auto.dirty then autoSave("exit") end
+	end
+	state.autoToggle = function()
+		if not auto.enabled then
+			Theme.notify("Auto Game Config is off", "Turn it on in Settings > Profiles to save changes to this game's config.", { tag = "CONFIG" })
+			return
+		end
+		auto.paused[auto.key] = (not auto.paused[auto.key]) or nil
+		autoWriteSettings()
+		autoSnapshot()
+		auto.dirty = false
+		autoShow()
+		if autoLive() then
+			Theme.notify("Live saving on", "Your changes are saved to " .. tostring(auto.profile) .. " again.", { tag = "CONFIG" })
+		else
+			Theme.notify("Live saving paused", tostring(auto.profile) .. " stays as it is. Build a manual config freely; it still loads when you join.", { tag = "CONFIG", duration = 7 })
+		end
 	end
 	autoReadSettings()
 	task.spawn(function()
@@ -18701,7 +18987,7 @@ do
 	Screen.Destroying:Connect(autoExit)
 
 	p = Theme.groupBox(root, root, "Game Config")
-	Theme.note(p, "The first time you change a setting in an experience, a config for it is created in Saved Profiles. Your later changes are written to it when you leave, and it loads by itself the next time you join.", Theme.Sub)
+	Theme.note(p, "Every experience gets its own config in Saved Profiles, created the first time you run Logic there. Everything you change is saved to it right away, and it loads by itself when you join again. Click the LIVE tag next to it to pause saving while you build a manual config.", Theme.Sub)
 	local autoRow = Instance.new("TextButton")
 	autoRow.Size = UDim2.new(1, 0, 0, 18); autoRow.BackgroundTransparency = 1
 	autoRow.BorderSizePixel = 0; autoRow.Text = ""; autoRow.AutoButtonColor = false
@@ -18721,18 +19007,22 @@ do
 	register(function()
 		Theme.paintCheck(autoBox, autoFill, auto.enabled)
 		gameLine.Text = (auto.name or ("Place " .. tostring(game.PlaceId))) .. "   (ID " .. tostring(auto.gameId) .. ")"
-		local pendingText = auto.dirty and "  -  unsaved changes, saved when you leave" or ""
-		stateLine.Text = (auto.enabled and "" or "Auto Game Config is off. ") .. auto.state .. pendingText
+		local mode = not auto.enabled and "Auto Game Config is off. "
+			or (auto.paused[auto.key] and "Live saving is paused. " or "Live saving is on. ")
+		stateLine.Text = mode .. auto.state
 	end, p)
 	autoRow.MouseButton1Click:Connect(function()
 		auto.enabled = not auto.enabled
 		autoWriteSettings()
-		if auto.enabled then autoSnapshot() end
+		autoSnapshot()
+		auto.dirty = false
+		if auto.enabled and not autoFind() then autoSave("toggle") end
+		autoShow()
 		report(auto.enabled and "Auto Game Config is on." or "Auto Game Config is off.")
-		UIDirty = true
 	end)
 
 	task.defer(function()
+		refreshFiles()
 		local found = autoFind()
 		if found then
 			auto.state = "Linked to " .. found
@@ -18743,29 +19033,40 @@ do
 				syncSelectors()
 				auto.state = "Loaded " .. found .. " automatically"
 				report("Auto-loaded game config: " .. found)
+				Theme.notify("Auto config loaded", found .. " was loaded for " .. (auto.name or "this game") .. ".", {
+					tag = "CONFIG",
+					detail = autoLive() and "Live saving is on: your changes are saved to it." or "Live saving is paused for this game.",
+					duration = 6,
+				})
+			end
+		elseif auto.enabled then
+			local waitStart = clock()
+			while not auto.name and clock() - waitStart < 5 do task.wait(0.25) end
+			if autoSave("start") then
+				Theme.notify("Auto config created", "New game detected. " .. tostring(auto.profile) .. " was added to Saved Profiles and will keep your changes.", {
+					tag = "CONFIG",
+					duration = 6,
+				})
 			end
 		end
-		UIDirty = true
-		task.wait(3)
+		autoShow()
+		task.wait(1)
 		autoSnapshot()
-		local lastSafety = clock()
 		while Screen.Parent do
-			task.wait(1)
-			if auto.enabled and auto.snapshot then
-				if autoChanged() then
-					autoSnapshot()
-					if not autoFind() then
-						while not auto.name and clock() - lastSafety < 5 do task.wait(0.25) end
-						autoSave("create")
-					else
-						if not auto.dirty then UIDirty = true end
-						auto.dirty = true
-					end
-					lastSafety = clock()
-				elseif auto.dirty and clock() - lastSafety > 60 then
-					autoSave("exit")
-					lastSafety = clock()
+			task.wait(0.5)
+			if auto.profile and not table.find(state.files, auto.profile) then
+				autoFind()
+				autoShow()
+			end
+			if autoChanged() then
+				autoSnapshot()
+				if autoLive() then
+					auto.dirty = true
+					auto.changedAt = clock()
 				end
+			end
+			if auto.dirty and autoLive() and clock() - auto.changedAt >= 0.75 then
+				autoSave("live")
 			end
 		end
 	end)
