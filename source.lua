@@ -472,6 +472,7 @@ local Config = {
 	WXRayMode = "Always",
 	WXRayDetail = "Medium",
 	WXRayOccludedOnly = true,
+	WXRayLayers = "Multi",
 	WXRayStyle = "Shaded",
 	WXRayFade = true,
 	WXRayRate = 200,
@@ -2014,10 +2015,9 @@ function Theme.paintCheck(box, fill, on)
 		local size, pos = fill:GetAttribute("BaseSize"), fill:GetAttribute("BasePos")
 		if typeof(size) == "UDim2" and typeof(pos) == "UDim2" then
 			if on then
-				local w, h = size.X.Offset, size.Y.Offset
-				fill.Size = UDim2.fromOffset(math.max(2, math.floor(w * 0.3)), math.max(2, math.floor(h * 0.3)))
-				fill.Position = UDim2.fromOffset(pos.X.Offset + math.floor(w * 0.35), pos.Y.Offset + math.floor(h * 0.35))
-				Theme.tween(fill, 0.2, { Size = size, Position = pos })
+				fill.Position = pos
+				fill.Size = UDim2.fromOffset(0, size.Y.Offset)
+				Theme.tween(fill, 0.22, { Size = size }, Enum.EasingStyle.Quart)
 			else
 				fill.Size, fill.Position = size, pos
 				fill.BackgroundColor3 = Theme.Sub
@@ -2198,7 +2198,7 @@ Theme.globalKeys = {
 }
 Theme.animSpeeds = { Fast = 0.6, Normal = 1, Relaxed = 1.5 }
 Theme.prefsPath = "Logic/Interface.json"
-Theme.boot = { setupDone = false, pending = false, hold = true, queue = {} }
+Theme.boot = { pending = false, hold = true, queue = {} }
 Theme.animState = setmetatable({}, { __mode = "k" })
 Theme.fillTargets = setmetatable({}, { __mode = "k" })
 Theme.fillTweens = setmetatable({}, { __mode = "k" })
@@ -2225,7 +2225,6 @@ function Theme.prefsLoad()
 	if not ok or type(raw) ~= "string" then return end
 	local okJson, data = pcall(function() return game:GetService("HttpService"):JSONDecode(raw) end)
 	if not okJson or type(data) ~= "table" then return end
-	Theme.boot.setupDone = data.setupDone == true
 	if type(data.values) == "table" then
 		for k, v in pairs(data.values) do
 			if Theme.globalKeys[k] and Defaults[k] ~= nil and type(v) == type(Defaults[k]) then Config[k] = v end
@@ -2242,7 +2241,7 @@ function Theme.prefsSave()
 	local values = {}
 	for k in pairs(Theme.globalKeys) do values[k] = Config[k] end
 	local ok, raw = pcall(function()
-		return game:GetService("HttpService"):JSONEncode({ setupDone = Theme.boot.setupDone, values = values })
+		return game:GetService("HttpService"):JSONEncode({ values = values })
 	end)
 	if not ok or raw == Theme.prefsLast then return end
 	Theme.prefsLast = raw
@@ -2258,13 +2257,11 @@ function Theme.animCancel(target)
 	st.finish(true)
 end
 
-function Theme.fadeWrap(target)
+function Theme.clipWrap(target)
 	local holder = target.Parent
 	if not holder or not holder:IsA("GuiBase2d") then return nil end
-	local okGroup, group = pcall(Instance.new, "CanvasGroup")
-	if not okGroup or not group then return nil end
 	local tp, ts = target.AbsolutePosition, target.AbsoluteSize
-	local x0, y0, x1, y1 = tp.X, tp.Y, tp.X + ts.X, tp.Y + ts.Y
+	local x0, y0, x1, y1 = tp.X - 2, tp.Y - 2, tp.X + ts.X + 2, tp.Y + ts.Y + 2
 	for _, child in ipairs(target:GetChildren()) do
 		if child:IsA("GuiObject") and child.Visible then
 			local cp, cs = child.AbsolutePosition, child.AbsoluteSize
@@ -2273,28 +2270,68 @@ function Theme.fadeWrap(target)
 		end
 	end
 	local origin = holder.AbsolutePosition
-	group.Name = "Fade"
-	group.BackgroundTransparency = 1
-	group.BorderSizePixel = 0
-	group.Active = false
-	group.AnchorPoint = Vector2.new(0.5, 0.5)
-	group.Size = UDim2.fromOffset(x1 - x0, y1 - y0)
-	group.Position = UDim2.fromOffset((x0 + x1) / 2 - origin.X, (y0 + y1) / 2 - origin.Y)
-	group.ZIndex = target.ZIndex
-	local scale = Instance.new("UIScale")
-	scale.Parent = group
-	group.Parent = holder
+	local W, H = math.floor(x1 - x0 + 0.5), math.floor(y1 - y0 + 0.5)
+	local center = UDim2.fromOffset((x0 + x1) / 2 - origin.X, (y0 + y1) / 2 - origin.Y)
+	local clip = Instance.new("Frame")
+	clip.Name = "Shutter"
+	clip.BackgroundTransparency = 1
+	clip.BorderSizePixel = 0
+	clip.ClipsDescendants = true
+	clip.Active = false
+	clip.AnchorPoint = Vector2.new(0.5, 0.5)
+	clip.Position = center
+	clip.Size = UDim2.fromOffset(W, H)
+	clip.ZIndex = target.ZIndex
+	clip.Parent = holder
+	local inner = Instance.new("Frame")
+	inner.BackgroundTransparency = 1
+	inner.BorderSizePixel = 0
+	inner.Active = false
+	inner.AnchorPoint = Vector2.new(0.5, 0.5)
+	inner.Position = UDim2.fromScale(0.5, 0.5)
+	inner.Size = UDim2.fromOffset(W, H)
+	inner.ZIndex = target.ZIndex
+	inner.Parent = clip
 	local savedPos, savedAnchor = target.Position, target.AnchorPoint
 	target.AnchorPoint = Vector2.new(0, 0)
 	target.Position = UDim2.fromOffset(tp.X - x0, tp.Y - y0)
-	target.Parent = group
-	return group, scale, function()
-		if target.Parent == group then
+	target.Parent = inner
+	local lines = {}
+	for i = 1, 2 do
+		local line = Instance.new("Frame")
+		line.Name = "ShutterLine"
+		line.AnchorPoint = Vector2.new(0.5, 0.5)
+		line.Position = center
+		line.Size = UDim2.fromOffset(0, 1)
+		line.BackgroundColor3 = Color3.new(1, 1, 1)
+		line.BackgroundTransparency = 1
+		line.BorderSizePixel = 0
+		line.Active = false
+		line.ZIndex = 400
+		line.Parent = holder
+		local gradient = Instance.new("UIGradient")
+		gradient.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Theme.SliderBottom),
+			ColorSequenceKeypoint.new(0.5, Theme.Text),
+			ColorSequenceKeypoint.new(1, Theme.SliderBottom),
+		})
+		gradient.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 1),
+			NumberSequenceKeypoint.new(0.5, 0),
+			NumberSequenceKeypoint.new(1, 1),
+		})
+		gradient.Parent = line
+		lines[i] = line
+	end
+	local shutter = { clip = clip, lines = lines, W = W, H = H, center = center }
+	return shutter, function()
+		for _, line in ipairs(lines) do line:Destroy() end
+		if target.Parent == inner then
 			target.Parent = holder
 			target.AnchorPoint = savedAnchor
 			target.Position = savedPos
 		end
-		group:Destroy()
+		clip:Destroy()
 	end
 end
 
@@ -2302,44 +2339,53 @@ function Theme.animShow(target, key, opts)
 	opts = opts or {}
 	Theme.animCancel(target)
 	target.Visible = true
-	local group, scale, restore
-	if Theme.animOn(key) then group, scale, restore = Theme.fadeWrap(target) end
-	if not group then
+	local sh, restore
+	if Theme.animOn(key) then sh, restore = Theme.clipWrap(target) end
+	if not sh then
 		if opts.done then opts.done() end
 		return
 	end
-	local base = group.Position
-	group.GroupTransparency = 1
-	scale.Scale = opts.scale or 0.965
-	group.Position = base + UDim2.fromOffset(opts.dx or 0, opts.rise or 8)
-	local t = opts.time or 0.26
+	local W, H, c = sh.W, sh.H, sh.center
 	local st = { tweens = {} }
-	st.finish = function()
+	st.finish = function(cancelled)
 		restore()
-		if opts.done then opts.done() end
+		if not cancelled and opts.done then opts.done() end
 	end
 	Theme.animState[target] = st
-	st.tweens[1] = Theme.tween(group, t, { GroupTransparency = 0, Position = base }, opts.style)
-	st.tweens[2] = Theme.tween(scale, t, { Scale = 1 }, opts.style)
-	st.tweens[1].Completed:Connect(function(state)
-		if state == Enum.PlaybackState.Completed and Theme.animState[target] == st then
-			Theme.animState[target] = nil
-			st.finish()
-		end
+	local function play(obj, t, props, style, direction)
+		local tw = Theme.tween(obj, t, props, style, direction)
+		table.insert(st.tweens, tw)
+		return tw
+	end
+	sh.clip.Size = UDim2.fromOffset(0, 2)
+	for _, line in ipairs(sh.lines) do line.BackgroundTransparency = 0 end
+	local first = play(sh.clip, 0.13, { Size = UDim2.fromOffset(W, 2) }, Enum.EasingStyle.Quart)
+	for _, line in ipairs(sh.lines) do play(line, 0.13, { Size = UDim2.fromOffset(W, 1) }, Enum.EasingStyle.Quart) end
+	first.Completed:Connect(function(state)
+		if state ~= Enum.PlaybackState.Completed or Theme.animState[target] ~= st then return end
+		local open = play(sh.clip, 0.3, { Size = UDim2.fromOffset(W, H) }, Enum.EasingStyle.Quint)
+		play(sh.lines[1], 0.3, { Position = c - UDim2.fromOffset(0, H / 2), BackgroundTransparency = 1 }, Enum.EasingStyle.Quint)
+		play(sh.lines[2], 0.3, { Position = c + UDim2.fromOffset(0, H / 2), BackgroundTransparency = 1 }, Enum.EasingStyle.Quint)
+		open.Completed:Connect(function(done)
+			if done == Enum.PlaybackState.Completed and Theme.animState[target] == st then
+				Theme.animState[target] = nil
+				st.finish(false)
+			end
+		end)
 	end)
 end
 
 function Theme.animHide(target, key, opts)
 	opts = opts or {}
 	Theme.animCancel(target)
-	local group, scale, restore
-	if target.Visible and Theme.animOn(key) then group, scale, restore = Theme.fadeWrap(target) end
-	if not group then
+	local sh, restore
+	if target.Visible and Theme.animOn(key) then sh, restore = Theme.clipWrap(target) end
+	if not sh then
 		target.Visible = false
 		if opts.done then opts.done() end
 		return
 	end
-	local t = opts.time or 0.16
+	local W, H, c = sh.W, sh.H, sh.center
 	local st = { tweens = {} }
 	st.finish = function(cancelled)
 		if not cancelled then target.Visible = false end
@@ -2347,14 +2393,33 @@ function Theme.animHide(target, key, opts)
 		if not cancelled and opts.done then opts.done() end
 	end
 	Theme.animState[target] = st
-	st.tweens[1] = Theme.tween(group, t, { GroupTransparency = 1, Position = group.Position + UDim2.fromOffset(opts.dx or 0, opts.rise or 4) },
-		Enum.EasingStyle.Quad, Enum.EasingDirection.In)
-	st.tweens[2] = Theme.tween(scale, t, { Scale = opts.scale or 0.975 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
-	st.tweens[1].Completed:Connect(function(state)
-		if state == Enum.PlaybackState.Completed and Theme.animState[target] == st then
-			Theme.animState[target] = nil
-			st.finish(false)
+	local function play(obj, t, props, style, direction)
+		local tw = Theme.tween(obj, t, props, style, direction)
+		table.insert(st.tweens, tw)
+		return tw
+	end
+	sh.lines[1].Position = c - UDim2.fromOffset(0, H / 2)
+	sh.lines[2].Position = c + UDim2.fromOffset(0, H / 2)
+	for _, line in ipairs(sh.lines) do
+		line.Size = UDim2.fromOffset(W, 1)
+		line.BackgroundTransparency = 0.7
+	end
+	local fold = play(sh.clip, 0.16, { Size = UDim2.fromOffset(W, 2) }, Enum.EasingStyle.Quart, Enum.EasingDirection.In)
+	for _, line in ipairs(sh.lines) do
+		play(line, 0.16, { Position = c, BackgroundTransparency = 0 }, Enum.EasingStyle.Quart, Enum.EasingDirection.In)
+	end
+	fold.Completed:Connect(function(state)
+		if state ~= Enum.PlaybackState.Completed or Theme.animState[target] ~= st then return end
+		local close = play(sh.clip, 0.11, { Size = UDim2.fromOffset(0, 2) }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+		for _, line in ipairs(sh.lines) do
+			play(line, 0.11, { Size = UDim2.fromOffset(0, 1), BackgroundTransparency = 0.4 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
 		end
+		close.Completed:Connect(function(done)
+			if done == Enum.PlaybackState.Completed and Theme.animState[target] == st then
+				Theme.animState[target] = nil
+				st.finish(false)
+			end
+		end)
 	end)
 end
 
@@ -2366,8 +2431,8 @@ function Theme.popIn(frame, from, key)
 		s.Name = "PopScale"
 		s.Parent = frame
 	end
-	s.Scale = from or 0.94
-	Theme.tween(s, 0.18, { Scale = 1 })
+	s.Scale = from and (2 - from) or 1.05
+	Theme.tween(s, 0.24, { Scale = 1 })
 end
 
 function Theme.slideFill(fill, size)
@@ -2473,7 +2538,7 @@ function Theme.bootReveal(overlay, card)
 	if not Theme.animOn("UIAnimLogin") then return end
 	overlay.BackgroundTransparency = 1
 	Theme.tween(overlay, 0.4, { BackgroundTransparency = 0.35 }, Enum.EasingStyle.Quad)
-	Theme.animShow(card, "UIAnimLogin", { time = 0.42, rise = 14, scale = 0.955 })
+	Theme.animShow(card, "UIAnimLogin")
 end
 
 function Theme.bootSwap(overlay, fromCard, toCard, key, ready)
@@ -2489,254 +2554,11 @@ function Theme.bootSwap(overlay, fromCard, toCard, key, ready)
 	end
 end
 
-function Theme.bootAfterLogin(overlay, card, user)
+function Theme.bootAfterLogin(overlay, card)
 	local B = Theme.boot
 	B.pending = true
 	B.overlay = overlay
-	if not B.setupDone then
-		Theme.bootSetup(overlay, card, user)
-	else
-		Theme.bootLoading(overlay, card)
-	end
-end
-
-function Theme.bootSetup(overlay, loginCard, user)
-	local B = Theme.boot
-	local choice = { anim = Config.UIAnim ~= false, cpu = Perf.Profiles[Config.CPUMode] and Config.CPUMode or "Auto",
-		layout = Config.UILayout == "List" and "List" or "Frames" }
-	local card, add = Theme.bootCard(overlay, "Logic - Setup", "Welcome", 304)
-	add(Theme.bootText("Welcome to Logic", 17, Theme.TitleText))
-	add(Theme.bootText("Signed in as " .. tostring(user or LocalPlayer.Name)
-		.. ". Choose how Logic should run; you can change all of this later in Settings > General.", 13, Theme.Sub))
-	local function header(text)
-		local holder = Instance.new("Frame")
-		holder.Size = UDim2.new(1, 0, 0, 24)
-		holder.BackgroundTransparency = 1
-		for n, color in ipairs({ Theme.Section, Theme.SectionShade }) do
-			local line = Instance.new("Frame")
-			line.Position = UDim2.fromOffset(0, 4 + n)
-			line.Size = UDim2.new(1, 0, 0, 1)
-			line.BackgroundColor3 = color
-			line.BorderSizePixel = 0
-			line.ZIndex = 55
-			line.Parent = holder
-		end
-		local l = Instance.new("TextLabel")
-		l.AnchorPoint = Vector2.new(0, 1)
-		l.Position = UDim2.fromScale(0, 1)
-		l.Size = UDim2.new(1, 0, 0, 16)
-		l.BackgroundTransparency = 1
-		l.Text = text
-		l.TextXAlignment = Enum.TextXAlignment.Left
-		Theme.label(l, 15, Theme.Text)
-		l.ZIndex = 55
-		l.Parent = holder
-		add(holder)
-	end
-	local function text(parent, value, size, color, y)
-		local t = Instance.new("TextLabel")
-		t.Position = UDim2.fromOffset(22, y)
-		t.Size = UDim2.new(1, -26, 0, 15)
-		t.BackgroundTransparency = 1
-		t.Text = value
-		t.TextXAlignment = Enum.TextXAlignment.Left
-		t.TextTruncate = Enum.TextTruncate.AtEnd
-		Theme.label(t, size, color)
-		t.ZIndex = 57
-		t.Parent = parent
-		return t
-	end
-
-	header("Animations")
-	local animRow = Instance.new("TextButton")
-	animRow.Size = UDim2.new(1, 0, 0, 32)
-	animRow.BackgroundTransparency = 1
-	animRow.BorderSizePixel = 0
-	animRow.AutoButtonColor = false
-	animRow.Selectable = false
-	animRow.Text = ""
-	animRow.ZIndex = 56
-	add(animRow)
-	local checkBox = Instance.new("Frame")
-	checkBox.Position = UDim2.fromOffset(2, 3)
-	checkBox.Size = UDim2.fromOffset(12, 12)
-	checkBox.BorderSizePixel = 0
-	checkBox.ZIndex = 57
-	checkBox.Parent = animRow
-	local checkFill = Instance.new("Frame")
-	checkFill.Position = UDim2.fromOffset(1, 1)
-	checkFill.Size = UDim2.fromOffset(10, 10)
-	checkFill.BorderSizePixel = 0
-	checkFill.ZIndex = 58
-	checkFill.Parent = checkBox
-	text(animRow, "Enable animations", 15, Theme.Text, 1)
-	text(animRow, "Subtle motion for menus, tabs and popups.", 13, Theme.Sub, 16)
-	Theme.paintCheck(checkBox, checkFill, choice.anim)
-	animRow.MouseButton1Click:Connect(function()
-		choice.anim = not choice.anim
-		Config.UIAnim = choice.anim
-		Theme.paintCheck(checkBox, checkFill, choice.anim)
-	end)
-
-	local function segmented(title, specs, get, set, after)
-		header(title)
-		local bar = Instance.new("Frame")
-		bar.Size = UDim2.new(1, 0, 0, 20)
-		bar.BackgroundTransparency = 1
-		add(bar)
-		local list = Instance.new("UIListLayout")
-		list.FillDirection = Enum.FillDirection.Horizontal
-		list.SortOrder = Enum.SortOrder.LayoutOrder
-		list.Padding = UDim.new(0, 4)
-		list.Parent = bar
-		local info = Theme.bootText("", 13, Theme.Sub)
-		add(info)
-		local pills = {}
-		local function paint()
-			for _, pill in ipairs(pills) do
-				local on = get() == pill.value
-				pill.button.BackgroundColor3 = (on or pill.hover) and Theme.Elem or Theme.Panel
-				pill.button.TextColor3 = on and Theme.Text or Theme.Sub
-				pill.stroke.Color = on and Theme.SliderTop or (pill.hover and Theme.Hover or Theme.Border)
-				if on then
-					info.Text = pill.info
-					if after then after(pill.value) end
-				end
-			end
-		end
-		local gaps = (#specs - 1) * 4 / #specs
-		for i, spec in ipairs(specs) do
-			local button = Instance.new("TextButton")
-			button.Size = UDim2.new(1 / #specs, -gaps, 1, 0)
-			button.BorderSizePixel = 0
-			button.AutoButtonColor = false
-			button.Selectable = false
-			button.Text = spec[1]
-			Theme.label(button, 14, Theme.Sub)
-			button.ZIndex = 56
-			button.LayoutOrder = i
-			button.Parent = bar
-			Instance.new("UICorner", button).CornerRadius = Theme.Round
-			local pill = { button = button, stroke = Theme.border(button, Theme.Border), value = spec[2], info = spec[3], hover = false }
-			table.insert(pills, pill)
-			button.MouseEnter:Connect(function() pill.hover = true; paint() end)
-			button.MouseLeave:Connect(function() pill.hover = false; paint() end)
-			button.MouseButton1Click:Connect(function()
-				set(pill.value)
-				paint()
-				Theme.popIn(button, 0.92, "UIAnimMenu")
-			end)
-		end
-		paint()
-	end
-	segmented("Performance Mode", {
-		{ "Auto", "Auto", "Recommended. Adjusts itself to keep your FPS smooth." },
-		{ "Low", "Low CPU", "Fewest visual refreshes, for slow PCs." },
-		{ "Medium", "Medium CPU", "Balanced refresh rate for most PCs." },
-		{ "High", "High CPU", "Smoothest visuals, for fast PCs." },
-	}, function() return choice.cpu end, function(v) choice.cpu = v end)
-	Theme.layoutPreview()
-	segmented("Tab Layout", {
-		{ "Frames", "Frames", "Busy tabs are split into boxes side by side." },
-		{ "List", "List", "Each tab is one scrolling list, top to bottom." },
-	}, function() return choice.layout end, function(v) choice.layout = v end, function(v) Theme.layoutPreviewSet(v) end)
-	add(Theme.layoutPreviewRoot)
-
-	local gap = Instance.new("Frame")
-	gap.Size = UDim2.new(1, 0, 0, 6)
-	gap.BackgroundTransparency = 1
-	add(gap)
-	local go = Instance.new("TextButton")
-	go.Size = UDim2.new(1, 0, 0, 22)
-	go.BackgroundColor3 = Theme.Elem
-	go.BorderSizePixel = 0
-	go.AutoButtonColor = false
-	go.Selectable = false
-	go.Text = "Continue"
-	go.ZIndex = 56
-	Theme.label(go, 15, Theme.Text)
-	add(go)
-	Instance.new("UICorner", go).CornerRadius = Theme.Round
-	local goStroke = Theme.border(go, Theme.Accent)
-	local function goHover(on)
-		local props = { BackgroundColor3 = on and Theme.Panel or Theme.Elem }
-		if Theme.animOn("UIAnimHover") then
-			Theme.tween(go, 0.14, props, Enum.EasingStyle.Quad)
-			Theme.tween(goStroke, 0.14, { Color = on and Theme.SliderTop or Theme.Accent }, Enum.EasingStyle.Quad)
-		else
-			go.BackgroundColor3 = props.BackgroundColor3
-			goStroke.Color = on and Theme.SliderTop or Theme.Accent
-		end
-	end
-	go.MouseEnter:Connect(function() goHover(true) end)
-	go.MouseLeave:Connect(function() goHover(false) end)
-	local leaving = false
-	go.MouseButton1Click:Connect(function()
-		if leaving then return end
-		leaving = true
-		Config.UIAnim = choice.anim
-		Config.CPUMode = choice.cpu
-		Config.UILayout = choice.layout
-		B.setupDone = true
-		Theme.prefsSave()
-		Theme.bootLoading(overlay, card)
-	end)
-
-	Theme.bootSwap(overlay, loginCard, card, "UIAnimLogin")
-end
-
-function Theme.layoutPreview()
-	local function block(parent, x, y, w, h, color, z, stroke)
-		local f = Instance.new("Frame")
-		f.Position = typeof(x) == "UDim2" and x or UDim2.fromOffset(x, y)
-		f.Size = typeof(w) == "UDim2" and w or UDim2.fromOffset(w, h)
-		f.BackgroundColor3 = color or Theme.Panel
-		f.BackgroundTransparency = color == false and 1 or 0
-		f.BorderSizePixel = 0
-		f.ZIndex = z or 57
-		f.Parent = parent
-		if stroke then Theme.border(f, stroke) end
-		return f
-	end
-	local root = Instance.new("Frame")
-	root.Size = UDim2.new(1, 0, 0, 66)
-	root.BackgroundColor3 = Theme.Well
-	root.BorderSizePixel = 0
-	root.ZIndex = 56
-	Theme.border(root, Theme.WellLine)
-	local side = block(root, UDim2.fromOffset(4, 4), nil, UDim2.new(0, 50, 1, -8), nil, Theme.Panel, 57, Theme.TabBorder)
-	for i = 0, 4 do
-		block(side, 5, 5 + i * 10, i == 1 and 36 or 30, 3, i == 1 and Theme.Text or Theme.Sub, 58)
-	end
-	local function rows(parent, y0, count, z)
-		for i = 0, count - 1 do
-			local y = y0 + i * 8
-			block(parent, 5, y, 4, 4, Theme.Border, z)
-			block(parent, UDim2.fromOffset(12, y + 1), nil, UDim2.new(0.62 - (i % 3) * 0.12, -12, 0, 2), nil, Theme.Sub, z)
-		end
-	end
-	local framesView = block(root, UDim2.fromOffset(58, 4), nil, UDim2.new(1, -62, 1, -8), nil, false, 57)
-	for i = 0, 1 do
-		local b = block(framesView, UDim2.new(i * 0.5, i == 0 and 0 or 3, 0, 0), nil, UDim2.new(0.5, -3, 1, 0), nil, Theme.Panel, 57, Theme.Border)
-		block(b, 5, 4, 26, 3, Theme.Text, 58)
-		block(b, UDim2.fromOffset(5, 10), nil, UDim2.new(1, -10, 0, 1), nil, Theme.FrameLine, 58)
-		rows(b, 15, 5, 58)
-	end
-	local listView = block(root, UDim2.fromOffset(58, 4), nil, UDim2.new(1, -62, 1, -8), nil, Theme.Panel, 57, Theme.Border)
-	block(listView, 5, 4, 30, 3, Theme.Text, 58)
-	block(listView, UDim2.fromOffset(5, 10), nil, UDim2.new(1, -10, 0, 1), nil, Theme.FrameLine, 58)
-	rows(listView, 15, 5, 58)
-	local scrollbar = block(listView, UDim2.new(1, -4, 0, 4), nil, UDim2.new(0, 2, 0, 22), nil, Theme.Accent, 58)
-	scrollbar.Name = "Scroll"
-	Theme.layoutPreviewRoot = root
-	Theme.layoutPreviewSet = function(value)
-		local list = value == "List"
-		if framesView.Visible == not list and listView.Visible == list then return end
-		framesView.Visible = not list
-		listView.Visible = list
-		Theme.popIn(list and listView or framesView, 0.94, "UIAnimMenu")
-	end
-	return root
+	Theme.bootLoading(overlay, card)
 end
 
 function Theme.bootLoading(overlay, fromCard)
@@ -3035,6 +2857,10 @@ function Theme.notify(title, message, opts)
 	slot.LayoutOrder = Theme.notifyCount
 	slot.Parent = stack
 	local card, ui = Theme.noticeCard(slot, 270, title, opts.tag or "LOGIC")
+	if Theme.animOn("UIAnimNotify") then
+		ui.accent.Size = UDim2.new(0, 0, 0, 2)
+		Theme.tween(ui.accent, 0.7, { Size = UDim2.new(1, 0, 0, 2) }, Enum.EasingStyle.Quart)
+	end
 	card.Position = UDim2.fromOffset(290, 0)
 	ui.text(message, 14, Theme.Text)
 	if opts.detail then ui.text(opts.detail, 13, Theme.Sub) end
@@ -3077,6 +2903,10 @@ function Theme.broadcast(message)
 	local card, ui = Theme.noticeCard(holder, 380, "Message from the Logic team", "BROADCAST", 920)
 	ui.accent.BackgroundColor3 = Theme.TitleText
 	ui.accent.Size = UDim2.new(1, 0, 0, 3)
+	if Theme.animOn("UIAnimNotify") then
+		ui.accent.Size = UDim2.new(0, 0, 0, 3)
+		Theme.tween(ui.accent, 0.8, { Size = UDim2.new(1, 0, 0, 3) }, Enum.EasingStyle.Quart)
+	end
 	ui.text(message, 16, Color3.new(1, 1, 1))
 	ui.text(os.date("%H:%M") .. "   -   Click to close", 13, Theme.Sub, Enum.TextXAlignment.Right)
 	ui.timer(20)
@@ -3602,8 +3432,7 @@ do
         Auth.lastServerOk = os.clock()
         Auth.authorized = true
         if overlay and overlay.Parent then
-            Theme.bootAfterLogin(overlay, window, (type(data.username) == "string" and data.username)
-                or (gate.saved and gate.saved.username) or nil)
+            Theme.bootAfterLogin(overlay, window)
         end
 
         if not Auth.heartbeatRunning then
@@ -10484,36 +10313,55 @@ function Theme.navEnter(category)
 			{ PagesHolder, UDim2.fromScale(0, 0), UDim2.fromScale(1, 1) },
 			{ Content, UDim2.fromOffset(0, 0), UDim2.new(0, 150, 1, -24) },
 		}) do
-			local v = Instance.new("Frame")
-			v.Name = "Veil"
-			v.Position = spec[2]
-			v.Size = spec[3]
-			v.BackgroundColor3 = Theme.Panel
-			v.BackgroundTransparency = 1
-			v.BorderSizePixel = 0
-			v.Active = false
-			v.ZIndex = 30
-			v.Visible = false
-			v.Parent = spec[1]
-			veils[i] = v
+			local box = Instance.new("Frame")
+			box.Name = "Sweep"
+			box.Position = spec[2]
+			box.Size = spec[3]
+			box.BackgroundTransparency = 1
+			box.BorderSizePixel = 0
+			box.ClipsDescendants = true
+			box.Active = false
+			box.ZIndex = 30
+			box.Parent = spec[1]
+			local veil = Instance.new("Frame")
+			veil.AnchorPoint = Vector2.new(0, 1)
+			veil.Position = UDim2.fromScale(0, 1)
+			veil.Size = UDim2.fromScale(1, 1)
+			veil.BackgroundColor3 = Theme.Panel
+			veil.BorderSizePixel = 0
+			veil.Active = false
+			veil.ZIndex = 30
+			veil.Visible = false
+			veil.Parent = box
+			local edge = Instance.new("Frame")
+			edge.Size = UDim2.new(1, 0, 0, 1)
+			edge.BackgroundColor3 = Color3.new(1, 1, 1)
+			edge.BorderSizePixel = 0
+			edge.ZIndex = 31
+			edge.Parent = veil
+			local gradient = Instance.new("UIGradient")
+			gradient.Color = ColorSequence.new(Theme.Accent, Theme.SliderTop)
+			gradient.Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 1),
+				NumberSequenceKeypoint.new(0.3, 0.2),
+				NumberSequenceKeypoint.new(0.7, 0.2),
+				NumberSequenceKeypoint.new(1, 1),
+			})
+			gradient.Parent = edge
+			veils[i] = veil
 		end
 		Theme.navVeils = veils
 	end
-	for i, v in ipairs(veils) do
+	for i, veil in ipairs(veils) do
 		if category or i == 1 then
-			v.Visible = true
-			v.BackgroundTransparency = 0.1
-			local tw = Theme.tween(v, 0.24, { BackgroundTransparency = 1 }, Enum.EasingStyle.Quad)
+			veil.Visible = true
+			veil.Size = UDim2.fromScale(1, 1)
+			veil.BackgroundTransparency = 0.05
+			local tw = Theme.tween(veil, i == 1 and 0.34 or 0.28, { Size = UDim2.fromScale(1, 0) }, Enum.EasingStyle.Quart)
 			tw.Completed:Connect(function(state)
-				if state == Enum.PlaybackState.Completed then v.Visible = false end
+				if state == Enum.PlaybackState.Completed then veil.Visible = false end
 			end)
 		end
-	end
-	local cat = Categories[ActiveCategory]
-	local page = cat and cat.pages[cat.active]
-	if page then
-		page.frame.Position = category and UDim2.fromOffset(0, 8) or UDim2.fromOffset(12, 0)
-		Theme.tween(page.frame, 0.3, { Position = UDim2.new() })
 	end
 end
 
@@ -10531,6 +10379,7 @@ StatusBar.ClipsDescendants = true
 StatusBar.TextSize = 12
 StatusBar.Text = "  —"
 StatusBar.Parent = Content
+Theme.statusBar = StatusBar
 Theme.border(StatusBar, Theme.Border)
 
 local GlobalRefreshers = {}
@@ -10848,6 +10697,7 @@ local function newPage(catName, name, advancedPage)
 		table.insert(grp.pages, name)
 	end
 	tb.Parent = cat.sidebar
+	Theme.shrinkText(tb, 11)
 	tb.MouseButton1Click:Connect(function()
 		local target = name
 		if cat.onClick then
@@ -11269,11 +11119,12 @@ Theme.help = {
 	WContrast = "The difference between dark and bright. More contrast makes players stand out from backgrounds.",
 	WBlur = "Blurs the screen. Mostly for screenshots and cinematic shots; keep it off while playing.",
 	WBlurSize = "How strong the blur is.",
-	WXRay = "See what is hidden behind walls. Every object that something in front of it is covering gets its silhouette drawn on your screen, right where you would see it if the wall wasn't there; objects you can already see are left alone. Nothing in the game is changed; it is only drawn for you.",
+	WXRay = "See everything an obstacle is hiding. Whatever a wall or object covers gets its silhouette drawn exactly where it is: if a wall hides half of a crate, the hidden half is drawn, and whatever is behind that crate is drawn too. Objects you can already see are left alone. Nothing in the game is changed; it is only drawn for you.",
+	WXRayLayers = "Multi (default): silhouettes are see-through, so objects stacked behind each other all show and you can count the layers behind a wall. Single: only the first hidden layer is drawn, solid and clean.",
 	WXRayMode = "Always: X-Ray works whenever Enabled is ticked, no key needed. Toggle: your key switches it on and off. Hold: it only shows while you hold the key, great for a quick peek.",
 	WXRayRadius = "How far around you X-Ray looks for hidden objects, in studs. A small radius keeps the view clean in busy maps; a big one shows more but can look crowded.",
-	WXRayDetail = "How much X-Ray draws. Low: only big objects such as walls, crates and vehicles, very light and clean. Medium: adds furniture and props. High: adds small props. Max: everything, even tiny parts. Lower levels also skip piles of small parts (foliage, debris, decorations), which is what makes busy maps look cluttered or laggy.",
-	WXRayOccludedOnly = "On: only objects that are covered by something else get a silhouette, so the view shows exactly what you are missing. Off: every object in the radius is drawn, visible or not.",
+	WXRayDetail = "How much X-Ray draws. Low: only big objects such as walls, crates and vehicles, very light and clean. Medium: adds furniture and props. High: adds small props. Max: everything, even tiny parts. Higher levels also trace partly hidden objects more finely. Lower levels also skip piles of small parts (foliage, debris, decorations), which is what makes busy maps look cluttered or laggy.",
+	WXRayOccludedOnly = "On: only the parts of objects that something is covering get a silhouette, so the view shows exactly what you are missing, even when an object is only half hidden. Off: every object in the radius is drawn whole, visible or not.",
 	WXRayRate = "How often X-Ray checks what is hidden, in milliseconds. Lower is more responsive when you move fast; higher is lighter on FPS.",
 	WXRayWalls = "Draws silhouettes for hidden walls, props and structures, so you can read rooms, doors and cover behind walls. Turn it off to only show items.",
 	WXRayWallColor = "The color of hidden objects' silhouettes. A soft gray keeps them calm; a brighter color makes rooms easier to read.",
@@ -11287,13 +11138,13 @@ Theme.help = {
 	WXRayLabels = "Shows the item's name and its distance in studs above it, so you know what it is before walking to it.",
 	UIAnim = "Master switch for every animation in Logic. Turn it off for an instant, motion-free menu; your choices below are kept for when you turn it back on. Saved for this PC, not inside configs.",
 	UIAnimSpeed = "How long animations take. Fast: snappy, almost instant. Normal: smooth and subtle (recommended). Relaxed: slower, softer motion.",
-	UIAnimLogin = "The login window and the welcome setup fade and slide in, and each step slides to the next one, instead of appearing at once.",
-	UIAnimLoading = "Shows a short loading screen with a progress bar while Logic builds its menu and loads your game config, then opens the menu with an animation. Off: the menu appears as soon as it is ready.",
-	UIAnimWindow = "The menu fades and grows in when you open it with the menu key, and fades out when you close it.",
+	UIAnimLogin = "The login window opens with the Logic shutter: a thin line of light appears, stretches across and splits open into the window. It closes the same way, folding back into a line.",
+	UIAnimLoading = "Shows a short loading screen with a progress bar while Logic builds its menu and loads your game config, then the menu opens with the shutter. Off: the menu appears as soon as it is ready.",
+	UIAnimWindow = "Opening the menu draws a line of light that splits open into the window; closing folds the window into that line, which shrinks to a point and fades. Short and quiet, so it never gets in the way.",
 	UIAnimMinimize = "The window smoothly shrinks to its title bar when you minimize it and grows back when you restore it.",
 	UILayout = "How tabs with many options are arranged. Frames: options are split into boxes side by side, so you see more at once; the boxes stay side by side however narrow you make the window. List: every tab is one scrolling list with its options from top to bottom. The change is instant.",
-	UIAnimMenu = "Right-click menus, option descriptions, the color picker and dialogs open with a small, quick pop.",
-	UIAnimNotify = "Notifications slide in from the side, broadcasts drop in from the top and alerts pop in. Off: they simply appear and disappear.",
+	UIAnimMenu = "Right-click menus, option descriptions, the color picker and dialogs settle into place from a touch larger, like a lens focusing.",
+	UIAnimNotify = "Notifications slide in while their top line draws across, broadcasts drop in from the top and alerts settle into place. Off: they simply appear and disappear.",
 	VESPMode = "Always: the ESP shows whenever Enabled is ticked, no key needed. Toggle: your key switches every ESP drawing on and off. Hold: the ESP only shows while you hold the key.",
 	MAntiAFK = "Stops Roblox from kicking you for being idle (normally after 20 minutes). Leave it on when you step away from the game.",
 	AvatarUsername = "Type any Roblox username and press Copy Avatar to wear that player's outfit: clothes, accessories, colors and face. Only you can see the change.",
@@ -11709,6 +11560,7 @@ local function newButton(page)
 	pad.PaddingRight = UDim.new(0, 10)
 	pad.Parent = btn
 	Theme.roundButton(btn)
+	Theme.fitButton(btn, row)
 	return btn
 end
 
@@ -11748,6 +11600,7 @@ local function createSection(page, text)
 	l.TextWrapped = false
 	l.TextTruncate = Enum.TextTruncate.AtEnd
 	l.Parent = holder
+	Theme.shrinkText(l, 11)
 end
 
 local function createBanner(page, text, showWhen)
@@ -11773,15 +11626,65 @@ local function createBanner(page, text, showWhen)
 	register(function() l.Visible = showWhen() end, page)
 end
 
+function Theme.shrinkText(label, minSize)
+	local base = label.TextSize
+	local function fit()
+		local scale = math.max(WindowScale.Scale, 0.01)
+		local pad = label:FindFirstChildOfClass("UIPadding")
+		local avail = label.AbsoluteSize.X / scale - (pad and (pad.PaddingLeft.Offset + pad.PaddingRight.Offset) or 0)
+		if avail < 8 then return end
+		local size = base
+		while size > minSize do
+			label.TextSize = size
+			if Theme.textSize(label).X <= avail then break end
+			size -= 1
+		end
+		if label.TextSize ~= size then label.TextSize = size end
+	end
+	label:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
+	label:GetPropertyChangedSignal("Text"):Connect(fit)
+	fit()
+end
+
+function Theme.fitButton(btn, row)
+	local last
+	local function relayout()
+		local scale = math.max(WindowScale.Scale, 0.01)
+		local width = row.AbsoluteSize.X / scale
+		if width < 20 then return end
+		local wide = Theme.textSize(btn).X + 20 > width
+		if wide == last then return end
+		last = wide
+		if wide then
+			btn.AutomaticSize = Enum.AutomaticSize.Y
+			btn.Size = UDim2.new(1, 0, 0, 18)
+			btn.TextWrapped = true
+		else
+			btn.TextWrapped = false
+			btn.AutomaticSize = Enum.AutomaticSize.X
+			btn.Size = UDim2.fromOffset(0, 18)
+		end
+	end
+	row:GetPropertyChangedSignal("AbsoluteSize"):Connect(relayout)
+	btn:GetPropertyChangedSignal("Text"):Connect(relayout)
+	relayout()
+end
+
 function Theme.textSize(label, maxWidth)
+	if Theme.statusBar then
+		local bar = Theme.statusBar
+		Theme.statusBar = nil
+		task.defer(Theme.shrinkText, bar, 9)
+	end
 	local ts = Theme.textService
 	if not ts then
 		ts = game:GetService("TextService")
 		Theme.textService = ts
 	end
-	local ok, v = pcall(ts.GetTextSize, ts, label.Text, label.TextSize, label.Font, Vector2.new(maxWidth or 10000, 10000))
+	local text = label.Text or ""
+	local ok, v = pcall(ts.GetTextSize, ts, text, label.TextSize, label.Font, Vector2.new(maxWidth or 10000, 10000))
 	if ok and v then return v end
-	return Vector2.new(#label.Text * label.TextSize * 0.5, label.TextSize)
+	return Vector2.new(#text * label.TextSize * 0.5, label.TextSize)
 end
 
 function Theme.fitRow(row, label, indent, ctrlWidth, layout, watch)
@@ -12606,6 +12509,7 @@ function Theme.easingEditor(page, opts)
 	local hint = text(holder, "Drag the dot: up = stronger pull, right = it applies from farther away.", Vector2.new(0, 0), UDim2.fromOffset(0, H + 3), Enum.TextXAlignment.Left)
 	hint.Size = UDim2.new(1, 0, 0, 14)
 	hint.TextTruncate = Enum.TextTruncate.AtEnd
+	Theme.shrinkText(hint, 10)
 
 	local function place(f, ax, ay, bx, by, w, h)
 		local px, py = ax * w, (1 - ay) * h
@@ -16331,7 +16235,7 @@ function WorldState.updateWorldStep(dt)
 	camera.CFrame = CFrame.new(WorldState.freecam.position) * rotation
 end
 
-WorldState.xrayState = { ghosts = {}, labels = {}, views = {}, class = setmetatable({}, { __mode = "k" }), next = 0, classReset = 0 }
+WorldState.xrayState = { cover = setmetatable({}, { __mode = "k" }), ghosts = {}, labels = {}, views = {}, class = setmetatable({}, { __mode = "k" }), next = 0, classReset = 0 }
 
 function WorldState.xrayClassify(part)
 	local x = WorldState.xrayState
@@ -16404,41 +16308,111 @@ end
 function WorldState.xrayClear()
 	local x = WorldState.xrayState
 	x.active, x.next = false, 0
-	for _, g in pairs(x.ghosts) do g.clone:Destroy() end
+	for _, g in pairs(x.ghosts) do WorldState.xrayDrop(g) end
 	table.clear(x.ghosts)
+	table.clear(x.cover)
 	for _, tag in pairs(x.labels) do tag:Destroy() end
 	table.clear(x.labels)
 	for _, v in pairs(x.views) do v.vp.Visible = false end
 end
 
 WorldState.xrayDetail = {
-	Low = { min = 4, cap = 120, mass = 6 },
-	Medium = { min = 2, cap = 260, mass = 16 },
-	High = { min = 1, cap = 450, mass = 40 },
-	Max = { min = 0, cap = 800, mass = math.huge },
+	Low = { min = 4, cap = 120, mass = 6, step = 6, cells = 3, rays = 900 },
+	Medium = { min = 2, cap = 260, mass = 16, step = 4, cells = 5, rays = 1800 },
+	High = { min = 1, cap = 450, mass = 40, step = 2.5, cells = 8, rays = 3200 },
+	Max = { min = 0, cap = 800, mass = math.huge, step = 1.5, cells = 12, rays = 5000 },
 }
 
-function WorldState.xrayHidden(origin, part, owner, params)
-	local size = part.Size
-	local cf = part.CFrame
-	local points = { cf.Position }
-	local big = math.max(size.X, size.Y, size.Z)
-	if big > 8 then
-		local axis
-		if size.X >= size.Y and size.X >= size.Z then axis = cf.RightVector * size.X
-		elseif size.Y >= size.Z then axis = cf.UpVector * size.Y
-		else axis = cf.LookVector * size.Z end
-		points[2] = cf.Position + axis * 0.35
-		points[3] = cf.Position - axis * 0.35
-	end
-	for _, point in ipairs(points) do
-		local dir = point - origin
-		local hit = workspace:Raycast(origin, dir, params)
+function WorldState.xrayDrop(g)
+	for _, piece in ipairs(g.pieces) do piece[1]:Destroy() end
+	table.clear(g.pieces)
+end
+
+function WorldState.xrayRay(origin, target, part, owner, params, budget)
+	local dir = target - origin
+	local dist = dir.Magnitude
+	if dist < 0.05 then return false end
+	local unit = dir / dist
+	local from, left = origin, dist + 0.25
+	for _ = 1, 4 do
+		budget.n -= 1
+		local hit = workspace:Raycast(from, unit * left, params)
 		if not hit then return false end
 		local inst = hit.Instance
-		if inst == part or (owner and typeof(owner) == "Instance" and inst:IsDescendantOf(owner)) then return false end
+		if inst == part or (owner and inst:IsDescendantOf(owner)) then return false end
+		if inst.Transparency < 0.9 then return true end
+		local moved = (hit.Position - from).Magnitude + 0.02
+		from = hit.Position + unit * 0.02
+		left -= moved
+		if left <= 0 then return false end
 	end
 	return true
+end
+
+function WorldState.xrayCover(origin, part, owner, params, detail, budget)
+	local cf, size = part.CFrame, part.Size
+	local rel = cf:PointToObjectSpace(origin)
+	local dims = { size.X, size.Y, size.Z }
+	local relv = { rel.X, rel.Y, rel.Z }
+	local n, best = 1, -1
+	for axis = 1, 3 do
+		local r = math.abs(relv[axis]) / math.max(dims[axis] * 0.5, 0.01)
+		if r > best then n, best = axis, r end
+	end
+	if best <= 1 then return nil end
+	local u, v = n % 3 + 1, (n + 1) % 3 + 1
+	local blocky = part:IsA("Part") and part.Shape == Enum.PartType.Block
+	local nu = math.clamp(math.ceil(dims[u] / detail.step), 1, detail.cells)
+	local nv = math.clamp(math.ceil(dims[v] / detail.step), 1, detail.cells)
+	if not blocky then nu, nv = math.min(nu, 3), math.min(nv, 3) end
+	if budget.n < nu * nv * 2 then nu, nv = 1, 1 end
+	if budget.n <= 0 then return nil end
+	local face = (relv[n] >= 0 and 1 or -1) * (dims[n] * 0.5 + 0.05)
+	local hidden, count = {}, 0
+	for j = 1, nv do
+		for i = 1, nu do
+			local p = { 0, 0, 0 }
+			p[n] = face
+			p[u] = -dims[u] * 0.5 + (i - 0.5) * dims[u] / nu
+			p[v] = -dims[v] * 0.5 + (j - 0.5) * dims[v] / nv
+			if WorldState.xrayRay(origin, cf:PointToWorldSpace(Vector3.new(p[1], p[2], p[3])), part, owner, params, budget) then
+				hidden[(j - 1) * nu + i] = true
+				count += 1
+			end
+		end
+	end
+	if count == 0 then return nil end
+	if count == nu * nv or not blocky then return "full", "full" end
+	local blocks, key = {}, { nu .. "x" .. nv }
+	local cu, cv = dims[u] / nu, dims[v] / nv
+	for j = 1, nv do
+		local i = 1
+		while i <= nu do
+			if hidden[(j - 1) * nu + i] then
+				local i1 = i
+				while i1 < nu and hidden[(j - 1) * nu + i1 + 1] do i1 += 1 end
+				local c, sz = { 0, 0, 0 }, { 0, 0, 0 }
+				c[u] = -dims[u] * 0.5 + (i - 1 + i1) * 0.5 * cu
+				c[v] = -dims[v] * 0.5 + (j - 0.5) * cv
+				sz[n], sz[u], sz[v] = dims[n], (i1 - i + 1) * cu, cv
+				blocks[#blocks + 1] = { CFrame.new(c[1], c[2], c[3]), Vector3.new(sz[1], sz[2], sz[3]) }
+				key[#key + 1] = j .. ":" .. i .. "-" .. i1
+				i = i1 + 1
+			else
+				i += 1
+			end
+		end
+	end
+	return blocks, table.concat(key, ",")
+end
+
+function WorldState.xrayTest(origin, part, owner, params, detail, budget, now)
+	local cache = WorldState.xrayState.cover
+	local c = cache[part]
+	if c and now - c.t < 1 and (c.o - origin).Magnitude < 0.3 and c.cf == part.CFrame then return c.r, c.k end
+	local r, k = WorldState.xrayCover(origin, part, owner, params, detail, budget)
+	cache[part] = { t = now, o = origin, cf = part.CFrame, r = r, k = k }
+	return r, k
 end
 
 function WorldState.xrayScan(now, camera)
@@ -16516,16 +16490,20 @@ function WorldState.xrayScan(now, camera)
 	local rayParams = x.rayParams
 	local want, fades = {}, {}
 	local fade = Config.WXRayFade ~= false
-	local shown, hiddenItems, taken = 0, 0, 0
+	local shown, partly, hiddenItems, taken = 0, 0, 0, 0
+	local budget = { n = detail.rays }
 	for _, e in ipairs(objects) do
 		if taken >= detail.cap then break end
 		local crowded = e.big < 2 and e.part.Parent and (small[e.part.Parent] or 0) > detail.mass
 		if not crowded then
 			taken += 1
-			if not hiddenOnly or WorldState.xrayHidden(origin, e.part, nil, rayParams) then
-				want[e.part] = "objects"
+			local r, k = "full", "full"
+			if hiddenOnly then r, k = WorldState.xrayTest(origin, e.part, nil, rayParams, detail, budget, now) end
+			if r then
+				want[e.part] = { kind = "objects", blocks = r ~= "full" and r or nil, key = k }
 				fades[e.part] = fade and math.clamp(e.d / radius, 0, 1) * 0.75 or 0
 				shown += 1
+				if r ~= "full" then partly += 1 end
 			end
 		end
 	end
@@ -16534,12 +16512,18 @@ function WorldState.xrayScan(now, camera)
 	local color = Config.WXRayItemColor or Color3.new(1, 1, 1)
 	for i = 1, math.min(#itemList, 40) do
 		local e = itemList[i]
-		if not hiddenOnly or WorldState.xrayHidden(origin, e.part, e.owner, rayParams) then
-			hiddenItems += 1
-			for _, part in ipairs(e.parts) do
-				want[part] = "items"
+		local any = false
+		for _, part in ipairs(e.parts) do
+			local r, k = "full", "full"
+			if hiddenOnly then r, k = WorldState.xrayTest(origin, part, e.owner, rayParams, detail, budget, now) end
+			if r then
+				any = true
+				want[part] = { kind = "items", blocks = r ~= "full" and r or nil, key = k }
 				fades[part] = fade and math.clamp(e.d / radius, 0, 1) * 0.5 or 0
 			end
+		end
+		if any then
+			hiddenItems += 1
 			if labels then
 				local cf, size = e.part.CFrame, e.part.Size
 				if e.owner:IsA("Model") then
@@ -16580,30 +16564,56 @@ function WorldState.xrayScan(now, camera)
 	end
 
 	for part, g in pairs(x.ghosts) do
-		if want[part] ~= g.kind or not part.Parent then
-			g.clone:Destroy()
+		local w = want[part]
+		if not w or w.kind ~= g.kind or w.key ~= g.key or not part.Parent then
+			WorldState.xrayDrop(g)
 			x.ghosts[part] = nil
 		end
 	end
-	local budget = 150
-	for part, kind in pairs(want) do
+	local base = Config.WXRayLayers == "Single" and 0 or 0.45
+	local spawn = 220
+	for part, w in pairs(want) do
 		local g = x.ghosts[part]
-		if not g and budget > 0 then
-			budget -= 1
-			local clone = H2D.lim.ghostClone(part, WorldState.xrayView(kind).vp)
-			g = { clone = clone, kind = kind }
+		if not g and spawn > 0 then
+			local vp = WorldState.xrayView(w.kind).vp
+			g = { kind = w.kind, key = w.key, pieces = {} }
+			if w.blocks then
+				for _, b in ipairs(w.blocks) do
+					local block = Instance.new("Part")
+					block.Anchored = true
+					block.CanCollide = false
+					block.CanQuery = false
+					block.CanTouch = false
+					block.CastShadow = false
+					block.Material = Enum.Material.SmoothPlastic
+					block.TopSurface = Enum.SurfaceType.Smooth
+					block.BottomSurface = Enum.SurfaceType.Smooth
+					block.Color = Color3.new(1, 1, 1)
+					block.Size = b[2]
+					block.Parent = vp
+					g.pieces[#g.pieces + 1] = { block, b[1] }
+				end
+			else
+				g.pieces[1] = { H2D.lim.ghostClone(part, vp), CFrame.new() }
+			end
+			spawn -= #g.pieces
 			x.ghosts[part] = g
 		end
 		if g then
-			g.clone.CFrame = part.CFrame
-			local t = math.floor((fades[part] or 0) * 20 + 0.5) / 20
-			if g.clone.Transparency ~= t then g.clone.Transparency = t end
+			local t = math.floor(math.clamp(base + (fades[part] or 0) * (1 - base), 0, 0.97) * 20 + 0.5) / 20
+			local cf = part.CFrame
+			for _, piece in ipairs(g.pieces) do
+				local inst = piece[1]
+				inst.CFrame = cf * piece[2]
+				if inst.Transparency ~= t then inst.Transparency = t end
+			end
 		end
 	end
 	x.stats = { objects = shown, items = hiddenItems }
 	local stat = x.statLabel
 	if stat and stat.Parent then
-		stat.Text = string.format("%s  -  %d hidden objects, %d hidden items", hiddenOnly and "Hidden only" or "Everything", shown, hiddenItems)
+		stat.Text = hiddenOnly and string.format("%d hidden objects (%d partly), %d hidden items", shown, partly, hiddenItems)
+			or string.format("Everything: %d objects, %d items", shown, hiddenItems)
 	end
 end
 
@@ -16646,7 +16656,9 @@ function WorldState.xrayStep()
 	objectsView.vp.Visible = objectsOn
 	if objectsOn then
 		objectsView.vp.ImageColor3 = Config.WXRayWallColor or Color3.fromRGB(150, 160, 175)
-		objectsView.vp.ImageTransparency = math.clamp((Config.WXRayTransparency or 75) / 100, 0, 0.98)
+		local userT = math.clamp((Config.WXRayTransparency or 75) / 100, 0, 0.98)
+		if Config.WXRayLayers ~= "Single" then userT = math.clamp(1 - (1 - userT) / 0.55, 0, 0.98) end
+		objectsView.vp.ImageTransparency = userT
 	end
 	local itemsOn = Config.WXRayItems ~= false
 	itemsView.vp.Visible = itemsOn
@@ -16654,7 +16666,10 @@ function WorldState.xrayStep()
 		itemsView.vp.ImageColor3 = Config.WXRayItemColor or Color3.new(1, 1, 1)
 		itemsView.vp.ImageTransparency = 1 - math.clamp((Config.WXRayItemOpacity or 65) / 100, 0.05, 1)
 		for part, g in pairs(x.ghosts) do
-			if g.kind == "items" and part.Parent then g.clone.CFrame = part.CFrame end
+			if g.kind == "items" and part.Parent then
+				local cf = part.CFrame
+				for _, piece in ipairs(g.pieces) do piece[1].CFrame = cf * piece[2] end
+			end
 		end
 	end
 end
@@ -17801,9 +17816,10 @@ do
 	})
 	local stat = Instance.new("TextLabel")
 	stat.Size = UDim2.new(1, 0, 0, 16)
+	stat.AutomaticSize = Enum.AutomaticSize.Y
+	stat.TextWrapped = true
 	stat.BackgroundTransparency = 1
 	stat.TextXAlignment = Enum.TextXAlignment.Left
-	stat.TextTruncate = Enum.TextTruncate.AtEnd
 	stat.Text = "X-Ray is off."
 	Theme.label(stat, 13, Theme.Sub)
 	stat.LayoutOrder = nextOrder(p)
@@ -17812,6 +17828,7 @@ do
 	createSlider(p, "Radius (studs)", "WXRayRadius", 10, 400, 5)
 	createCycle(p, "Detail", "WXRayDetail", { "Low", "Medium", "High", "Max" })
 	createToggle(p, "Only Hidden Objects", "WXRayOccludedOnly")
+	createCycle(p, "Layers", "WXRayLayers", { "Multi", "Single" })
 	createSlider(p, "Update Rate (ms)", "WXRayRate", 50, 1000, 10)
 
 	createSection(p, "Objects")
@@ -18233,9 +18250,10 @@ do
 	do
 		local info = Instance.new("TextLabel")
 		info.Size = UDim2.new(1, 0, 0, 18)
+		info.AutomaticSize = Enum.AutomaticSize.Y
+		info.TextWrapped = true
 		info.BorderSizePixel = 0
 		info.BackgroundColor3 = Theme.Elem
-		info.TextTruncate = Enum.TextTruncate.AtEnd
 		Theme.label(info, 14)
 		info.LayoutOrder = nextOrder(p)
 		info.Parent = p.frame
@@ -18494,9 +18512,10 @@ do
 		do
 			local info = Instance.new("TextLabel")
 			info.Size = UDim2.new(1, 0, 0, 18)
+			info.AutomaticSize = Enum.AutomaticSize.Y
+			info.TextWrapped = true
 			info.BorderSizePixel = 0
 			info.BackgroundColor3 = Theme.Elem
-			info.TextTruncate = Enum.TextTruncate.AtEnd
 			Theme.label(info, 14)
 			info.LayoutOrder = nextOrder(p)
 			info.Parent = p.frame
@@ -19150,11 +19169,6 @@ do
 	local startup = Theme.groupBox(root, left, "Startup")
 	createToggle(startup, "Login Window", "UIAnimLogin", off)
 	createToggle(startup, "Loading Screen", "UIAnimLoading", off)
-	createButton(startup, "Show Welcome Setup Again", Theme.Elem, function()
-		Theme.boot.setupDone = false
-		Theme.prefsSave()
-		Theme.notify("Welcome setup", "It will show again the next time you run Logic.", { tag = "SETTINGS" })
-	end)
 	local window = Theme.groupBox(root, left, "Window")
 	createToggle(window, "Open & Close", "UIAnimWindow", off)
 	createToggle(window, "Minimize", "UIAnimMinimize", off)
@@ -20585,7 +20599,7 @@ do
 					local k = id(c, name)
 					table.insert(group.keys, k)
 					local row = Instance.new("TextButton")
-					row.Size = UDim2.new(1, 0, 0, 20); row.BackgroundTransparency = 1
+					row.Size = UDim2.new(1, 0, 0, 20); row.AutomaticSize = Enum.AutomaticSize.Y; row.BackgroundTransparency = 1
 					row.BorderSizePixel = 0; row.Text = ""; row.AutoButtonColor = false
 					row.LayoutOrder = nextOrder(p); row.Parent = p.frame
 					local box = Instance.new("Frame")
@@ -20595,9 +20609,10 @@ do
 					fill.Position = UDim2.fromOffset(1, 1); fill.Size = UDim2.fromOffset(10, 10)
 					fill.BorderSizePixel = 0; fill.Parent = box
 					local textLabel = Instance.new("TextLabel")
-					textLabel.Position = UDim2.fromOffset(20, 0); textLabel.Size = UDim2.new(1, -20, 1, 0)
+					textLabel.Position = UDim2.fromOffset(20, 0); textLabel.Size = UDim2.new(1, -20, 0, 20)
+					textLabel.AutomaticSize = Enum.AutomaticSize.Y; textLabel.TextWrapped = true
 					textLabel.BackgroundTransparency = 1; textLabel.TextXAlignment = Enum.TextXAlignment.Left
-					textLabel.TextTruncate = Enum.TextTruncate.AtEnd; textLabel.Text = profileName(c, name)
+					textLabel.Text = profileName(c, name)
 					Theme.label(textLabel, 14); textLabel.Parent = row
 					local function render()
 						Theme.paintCheck(box, fill, state.tabs[k] == true)
