@@ -545,13 +545,8 @@ local Config = {
 	UIAnimLoading = true,
 	UIAnimWindow = true,
 	UIAnimMinimize = true,
-	UIAnimCategory = true,
-	UIAnimTab = true,
-	UIAnimToggle = true,
-	UIAnimSlider = true,
-	UIAnimDropdown = true,
-	UIAnimHover = true,
 	UIAnimMenu = true,
+	UILayout = "Frames",
 	UIAnimNotify = true,
 }
 local Defaults = table.clone(Config)
@@ -2198,9 +2193,8 @@ do
 end
 
 Theme.globalKeys = {
-	CPUMode = true, UIAnim = true, UIAnimSpeed = true, UIAnimLogin = true, UIAnimLoading = true, UIAnimWindow = true,
-	UIAnimMinimize = true, UIAnimCategory = true, UIAnimTab = true, UIAnimToggle = true, UIAnimSlider = true,
-	UIAnimDropdown = true, UIAnimHover = true, UIAnimMenu = true, UIAnimNotify = true,
+	CPUMode = true, UILayout = true, UIAnim = true, UIAnimSpeed = true, UIAnimLogin = true, UIAnimLoading = true,
+	UIAnimWindow = true, UIAnimMinimize = true, UIAnimMenu = true, UIAnimNotify = true,
 }
 Theme.animSpeeds = { Fast = 0.6, Normal = 1, Relaxed = 1.5 }
 Theme.prefsPath = "Logic/Interface.json"
@@ -2239,6 +2233,7 @@ function Theme.prefsLoad()
 	end
 	if not Perf.Profiles[Config.CPUMode] then Config.CPUMode = "Auto" end
 	if not Theme.animSpeeds[Config.UIAnimSpeed] then Config.UIAnimSpeed = "Normal" end
+	if Config.UILayout ~= "List" then Config.UILayout = "Frames" end
 	Theme.prefsLast = raw
 end
 
@@ -2324,8 +2319,8 @@ function Theme.animShow(target, key, opts)
 		if opts.done then opts.done() end
 	end
 	Theme.animState[target] = st
-	st.tweens[1] = Theme.tween(group, t, { GroupTransparency = 0, Position = base })
-	st.tweens[2] = Theme.tween(scale, t, { Scale = 1 })
+	st.tweens[1] = Theme.tween(group, t, { GroupTransparency = 0, Position = base }, opts.style)
+	st.tweens[2] = Theme.tween(scale, t, { Scale = 1 }, opts.style)
 	st.tweens[1].Completed:Connect(function(state)
 		if state == Enum.PlaybackState.Completed and Theme.animState[target] == st then
 			Theme.animState[target] = nil
@@ -2507,11 +2502,12 @@ end
 
 function Theme.bootSetup(overlay, loginCard, user)
 	local B = Theme.boot
-	local choice = { anim = Config.UIAnim ~= false, cpu = Perf.Profiles[Config.CPUMode] and Config.CPUMode or "Auto" }
+	local choice = { anim = Config.UIAnim ~= false, cpu = Perf.Profiles[Config.CPUMode] and Config.CPUMode or "Auto",
+		layout = Config.UILayout == "List" and "List" or "Frames" }
 	local card, add = Theme.bootCard(overlay, "Logic - Setup", "Welcome", 304)
 	add(Theme.bootText("Welcome to Logic", 17, Theme.TitleText))
 	add(Theme.bootText("Signed in as " .. tostring(user or LocalPlayer.Name)
-		.. ". Choose how Logic should run; you can change both any time in Settings > General.", 13, Theme.Sub))
+		.. ". Choose how Logic should run; you can change all of this later in Settings > General.", 13, Theme.Sub))
 	local function header(text)
 		local holder = Instance.new("Frame")
 		holder.Size = UDim2.new(1, 0, 0, 24)
@@ -2582,87 +2578,64 @@ function Theme.bootSetup(overlay, loginCard, user)
 		Theme.paintCheck(checkBox, checkFill, choice.anim)
 	end)
 
-	header("Performance Mode")
-	local rows = {}
-	local function paintRows()
-		for _, r in ipairs(rows) do
-			local on = choice.cpu == r.mode
-			r.stroke.Color = on and Theme.SliderTop or (r.hover and Theme.Hover or Theme.Border)
-			r.ring.Color = on and Theme.Text or Theme.Sub
-			r.dot.Visible = on
-			r.button.BackgroundColor3 = (on or r.hover) and Theme.Elem or Theme.Panel
+	local function segmented(title, specs, get, set)
+		header(title)
+		local bar = Instance.new("Frame")
+		bar.Size = UDim2.new(1, 0, 0, 20)
+		bar.BackgroundTransparency = 1
+		add(bar)
+		local list = Instance.new("UIListLayout")
+		list.FillDirection = Enum.FillDirection.Horizontal
+		list.SortOrder = Enum.SortOrder.LayoutOrder
+		list.Padding = UDim.new(0, 4)
+		list.Parent = bar
+		local info = Theme.bootText("", 13, Theme.Sub)
+		add(info)
+		local pills = {}
+		local function paint()
+			for _, pill in ipairs(pills) do
+				local on = get() == pill.value
+				pill.button.BackgroundColor3 = (on or pill.hover) and Theme.Elem or Theme.Panel
+				pill.button.TextColor3 = on and Theme.Text or Theme.Sub
+				pill.stroke.Color = on and Theme.SliderTop or (pill.hover and Theme.Hover or Theme.Border)
+				if on then info.Text = pill.info end
+			end
 		end
-	end
-	for _, spec in ipairs({
-		{ "Auto", "Adjusts itself to keep your FPS smooth.", true },
-		{ "Low CPU", "Fewest visual refreshes, for slow PCs." },
-		{ "Medium CPU", "Balanced refresh rate for most PCs." },
-		{ "High CPU", "Smoothest visuals, for fast PCs." },
-	}) do
-		local button = Instance.new("TextButton")
-		button.Size = UDim2.new(1, 0, 0, 34)
-		button.BackgroundColor3 = Theme.Panel
-		button.BorderSizePixel = 0
-		button.AutoButtonColor = false
-		button.Selectable = false
-		button.Text = ""
-		button.ZIndex = 56
-		add(button)
-		Instance.new("UICorner", button).CornerRadius = Theme.Round
-		local stroke = Theme.border(button, Theme.Border)
-		local ringFrame = Instance.new("Frame")
-		ringFrame.AnchorPoint = Vector2.new(0, 0.5)
-		ringFrame.Position = UDim2.new(0, 7, 0.5, 0)
-		ringFrame.Size = UDim2.fromOffset(10, 10)
-		ringFrame.BackgroundTransparency = 1
-		ringFrame.ZIndex = 57
-		ringFrame.Parent = button
-		Instance.new("UICorner", ringFrame).CornerRadius = UDim.new(1, 0)
-		local ring = Instance.new("UIStroke")
-		ring.Thickness = 1
-		ring.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-		ring.Parent = ringFrame
-		local dot = Instance.new("Frame")
-		dot.AnchorPoint = Vector2.new(0.5, 0.5)
-		dot.Position = UDim2.fromScale(0.5, 0.5)
-		dot.Size = UDim2.fromOffset(4, 4)
-		dot.BackgroundColor3 = Theme.Text
-		dot.BorderSizePixel = 0
-		dot.ZIndex = 58
-		dot.Parent = ringFrame
-		Instance.new("UICorner", dot).CornerRadius = UDim.new(1, 0)
-		text(button, spec[1], 15, Theme.Text, 2)
-		text(button, spec[2], 13, Theme.Sub, 17)
-		if spec[3] then
-			local pill = Instance.new("TextLabel")
-			pill.AnchorPoint = Vector2.new(1, 0)
-			pill.Position = UDim2.new(1, -6, 0, 4)
-			pill.Size = UDim2.fromOffset(0, 14)
-			pill.AutomaticSize = Enum.AutomaticSize.X
-			pill.BackgroundColor3 = Theme.Well
-			pill.BorderSizePixel = 0
-			pill.Text = "Recommended"
-			Theme.label(pill, 12, Theme.Sub)
-			pill.ZIndex = 58
-			pill.Parent = button
-			Instance.new("UICorner", pill).CornerRadius = Theme.Round
-			Theme.border(pill, Theme.Border)
-			local pillPad = Instance.new("UIPadding")
-			pillPad.PaddingLeft = UDim.new(0, 5)
-			pillPad.PaddingRight = UDim.new(0, 5)
-			pillPad.Parent = pill
+		local gaps = (#specs - 1) * 4 / #specs
+		for i, spec in ipairs(specs) do
+			local button = Instance.new("TextButton")
+			button.Size = UDim2.new(1 / #specs, -gaps, 1, 0)
+			button.BorderSizePixel = 0
+			button.AutoButtonColor = false
+			button.Selectable = false
+			button.Text = spec[1]
+			Theme.label(button, 14, Theme.Sub)
+			button.ZIndex = 56
+			button.LayoutOrder = i
+			button.Parent = bar
+			Instance.new("UICorner", button).CornerRadius = Theme.Round
+			local pill = { button = button, stroke = Theme.border(button, Theme.Border), value = spec[2], info = spec[3], hover = false }
+			table.insert(pills, pill)
+			button.MouseEnter:Connect(function() pill.hover = true; paint() end)
+			button.MouseLeave:Connect(function() pill.hover = false; paint() end)
+			button.MouseButton1Click:Connect(function()
+				set(pill.value)
+				paint()
+				Theme.popIn(button, 0.92, "UIAnimMenu")
+			end)
 		end
-		local r = { mode = spec[1], button = button, stroke = stroke, ring = ring, dot = dot, hover = false }
-		table.insert(rows, r)
-		button.MouseEnter:Connect(function() r.hover = true; paintRows() end)
-		button.MouseLeave:Connect(function() r.hover = false; paintRows() end)
-		button.MouseButton1Click:Connect(function()
-			choice.cpu = r.mode
-			paintRows()
-			Theme.popIn(dot, 0.4, "UIAnimToggle")
-		end)
+		paint()
 	end
-	paintRows()
+	segmented("Performance Mode", {
+		{ "Auto", "Auto", "Recommended. Adjusts itself to keep your FPS smooth." },
+		{ "Low", "Low CPU", "Fewest visual refreshes, for slow PCs." },
+		{ "Medium", "Medium CPU", "Balanced refresh rate for most PCs." },
+		{ "High", "High CPU", "Smoothest visuals, for fast PCs." },
+	}, function() return choice.cpu end, function(v) choice.cpu = v end)
+	segmented("Tab Layout", {
+		{ "Frames", "Frames", "Busy tabs are split into boxes side by side." },
+		{ "List", "List", "Each tab is one scrolling list, top to bottom." },
+	}, function() return choice.layout end, function(v) choice.layout = v end)
 
 	local gap = Instance.new("Frame")
 	gap.Size = UDim2.new(1, 0, 0, 6)
@@ -2698,6 +2671,7 @@ function Theme.bootSetup(overlay, loginCard, user)
 		leaving = true
 		Config.UIAnim = choice.anim
 		Config.CPUMode = choice.cpu
+		Config.UILayout = choice.layout
 		B.setupDone = true
 		Theme.prefsSave()
 		Theme.bootLoading(overlay, card)
@@ -10870,7 +10844,8 @@ local function newSidebarGroups(catName, defs)
 					b.Visible = g.expanded and b:GetAttribute("CondHidden") ~= true
 						and (not parentName or g.subOpen[parentName] == true)
 					if hasSubs[pageName] then
-						b.Text = (g.subOpen[pageName] and "- " or "+ ") .. string.sub(pageName, #g.key + 2)
+						local suffix = string.sub(pageName, #g.key + 2)
+						b.Text = (g.subOpen[pageName] and "- " or "+ ") .. (g.label and g.label[suffix] or suffix)
 						if g.expander and g.expander[string.sub(pageName, #g.key + 2)] then
 							local childActive = false
 							for _, other in ipairs(g.pages) do
@@ -11257,12 +11232,7 @@ Theme.help = {
 	UIAnimLoading = "Shows a short loading screen with a progress bar while Logic builds its menu and loads your game config, then opens the menu with an animation. Off: the menu appears as soon as it is ready.",
 	UIAnimWindow = "The menu fades and grows in when you open it with the menu key, and fades out when you close it.",
 	UIAnimMinimize = "The window smoothly shrinks to its title bar when you minimize it and grows back when you restore it.",
-	UIAnimCategory = "Switching between Aim, Visuals, Misc and Settings fades the new tab list and page in, and the line on the selected top tab grows from the center.",
-	UIAnimTab = "Opening a tab slides its page in with a quick fade, so you always see where you landed.",
-	UIAnimToggle = "Checkboxes pop when you turn an option on and fade when you turn it off.",
-	UIAnimSlider = "Sliders glide to their new value when you type a number, reset them or load a config. Dragging always follows your mouse instantly.",
-	UIAnimDropdown = "Dropdown lists unfold downward instead of appearing at once.",
-	UIAnimHover = "Buttons fade their color when you point at them instead of switching instantly.",
+	UILayout = "How tabs with many options are arranged. Frames: options are split into boxes side by side, so you see more at once; the boxes stay side by side however narrow you make the window. List: every tab is one scrolling list with its options from top to bottom. Applies the next time you run Logic.",
 	UIAnimMenu = "Right-click menus, option descriptions, the color picker and dialogs open with a small, quick pop.",
 	UIAnimNotify = "Notifications slide in from the side, broadcasts drop in from the top and alerts pop in. Off: they simply appear and disappear.",
 	VESPMode = "Always: the ESP shows whenever Enabled is ticked, no key needed. Toggle: your key switches every ESP drawing on and off. Hold: the ESP only shows while you hold the key.",
@@ -11390,7 +11360,7 @@ Theme.help = {
 	A3DTriggerHitboxMul = "Scales how big the target counts as for the trigger. Below 1 needs a more precise aim; above 1 fires earlier around the edges.",
 	A3DTriggerDelay = "Waits this long after reaching a target before the first click. A small delay, like 30 to 60 ms, looks more human.",
 	A3DTriggerRelease = "The minimum time between clicks while you stay on a target. Match it to your weapon's fire rate to avoid wasted clicks.",
-	MoveEnabled = "Your character instantly faces the direction you move, for sharper strafing and quicker turns in fights.",
+	MoveEnabled = "Movement Assist makes you move as if you had a better keyboard with lower latency. Normally your character needs a moment to turn toward a new direction, so quick strafes and direction changes lose speed. With it on, every key press turns your character to the new direction instantly, so you keep your speed when you strafe, change direction or dodge, and your movement feels as responsive as a high-end low-latency keyboard. Useful in fights where quick side-to-side movement makes you harder to hit.",
 	RespectShiftLock = "Keeps Shift Lock working normally while Movement Assist is on, so you can still use it when you need it.",
 	GroundSpeed = "How fast your character turns while on the ground. Higher values feel snappier.",
 	AirSpeed = "How fast your character turns in the air. Higher values give better air control.",
@@ -17682,7 +17652,8 @@ Theme.loadStep(0.48, "Building Misc...")
 newSidebarGroups("Misc", {
 	{ key = "Character", title = "Character", open = true,
 		seq = { "Movement", "Rotation", "Advanced", "Air", "Waypoints", "Control", "Avatar" },
-		parent = { Rotation = "Movement", Advanced = "Movement", Air = "Movement" } },
+		parent = { Rotation = "Movement", Advanced = "Movement", Air = "Movement" },
+		label = { Movement = "Movement Assist" } },
 	{ key = "Camera", title = "Camera", open = true },
 	{ key = "Environment", title = "Environment", open = true },
 })
@@ -18449,7 +18420,7 @@ do
 	local p = newPage(MOVE, "Character Movement")
 	createSection(p, "Movement Assist")
 	createToggle(p, "Enabled", "MoveEnabled", {
-		desc = "Your character instantly faces the direction you move, for sharper strafing and quicker turns.",
+		desc = "Makes your movement feel like playing on a faster keyboard with lower latency: every direction change reaches your character instantly, with no wind-up, so strafes, turns and dodges come out quicker and sharper.",
 	})
 	createToggle(p, "Respect Shift Lock", "RespectShiftLock", {
 		desc = "Keeps Shift Lock working normally while Movement Assist is on.",
@@ -18657,7 +18628,7 @@ function Theme.groupColumns(page)
 	local function relayout()
 		local scale = math.max(WindowScale.Scale, 0.01)
 		local left, right = cols[1].frame, cols[2].frame
-		if row.AbsoluteSize.X / scale < 400 then
+		if Config.UILayout == "List" then
 			left.Position = UDim2.new()
 			left.Size = UDim2.new(1, 0, 0, 0)
 			right.Size = UDim2.new(1, 0, 0, 0)
@@ -18735,6 +18706,7 @@ function Theme.groupBox(page, column, title)
 end
 
 function Theme.boxPage(page)
+	if Config.UILayout == "List" then return end
 	local frame = page.frame
 	local items = {}
 	for _, child in ipairs(frame:GetChildren()) do
@@ -18933,6 +18905,13 @@ do
 	local menu = Theme.groupBox(root, left, "Menu")
 	createKeybind(menu, "Menu Key", "MenuKey", { desc = "The key that opens and closes this menu. Default: Right Control." })
 	Theme.note(menu, "Press it any time to show or hide this window.", Theme.Sub)
+	local layoutBox = Theme.groupBox(root, left, "Layout")
+	createCycle(layoutBox, "Tab Layout", "UILayout", { "Frames", "List" })
+	local layoutNote = Theme.note(layoutBox, "", Theme.Sub)
+	register(function()
+		layoutNote.Text = (Config.UILayout == "List" and "One scrolling list per tab, options from top to bottom."
+			or "Busy tabs are split into boxes side by side.") .. " Applies the next time you run Logic."
+	end, p)
 	local help = Theme.groupBox(root, right, "Quick Help")
 	for _, tip in ipairs({
 		"Right-click an option's name to see what it does and to reset it.",
@@ -18969,14 +18948,6 @@ do
 	local window = Theme.groupBox(root, left, "Window")
 	createToggle(window, "Open & Close", "UIAnimWindow", off)
 	createToggle(window, "Minimize", "UIAnimMinimize", off)
-	local nav = Theme.groupBox(root, right, "Navigation")
-	createToggle(nav, "Category Switch", "UIAnimCategory", off)
-	createToggle(nav, "Tab Switch", "UIAnimTab", off)
-	local controls = Theme.groupBox(root, right, "Controls")
-	createToggle(controls, "Toggles", "UIAnimToggle", off)
-	createToggle(controls, "Sliders", "UIAnimSlider", off)
-	createToggle(controls, "Dropdowns", "UIAnimDropdown", off)
-	createToggle(controls, "Hover Effects", "UIAnimHover", off)
 	local popups = Theme.groupBox(root, right, "Popups")
 	createToggle(popups, "Menus & Descriptions", "UIAnimMenu", off)
 	createToggle(popups, "Notifications", "UIAnimNotify", off)
@@ -20641,9 +20612,9 @@ function Theme.windowToggle(show)
 	Theme.winAnim = true
 	local function done() Theme.winAnim = false end
 	if show then
-		Theme.animShow(Window, "UIAnimWindow", { time = 0.28, rise = 10, scale = 0.965, done = done })
+		Theme.animShow(Window, "UIAnimWindow", { time = 0.24, rise = 6, scale = 1, style = Enum.EasingStyle.Quart, done = done })
 	else
-		Theme.animHide(Window, "UIAnimWindow", { time = 0.16, rise = 6, scale = 0.975, done = done })
+		Theme.animHide(Window, "UIAnimWindow", { time = 0.14, rise = 4, scale = 1, done = done })
 	end
 end
 
