@@ -225,6 +225,9 @@ local Config = {
 	A3DHoverHighlight = true,
 	A3DSelMarkerPoint = "Selected Point",
 	A3DSelMarkerMode = "All Targets",
+	A3DTargetMarker = true,
+	A3DTargetMarkerColor = Color3.fromRGB(255, 196, 92),
+	A3DSelectMode = "3D",
 	A3DSelMarkerColor = Color3.fromRGB(0, 220, 90),
 	A3DReactionDelay = 0,
 	A3DSmoothMode = "Exponential",
@@ -479,8 +482,6 @@ local Config = {
 	WXRayObstacleOpacity = 35,
 	WXRayVertices = "Dots",
 	WXRayVertexColor = Color3.fromRGB(235, 238, 245),
-	WXRayBox = "Off",
-	WXRayBoxColor = Color3.fromRGB(150, 160, 175),
 	WXRayStyle = "Shaded",
 	WXRayFade = true,
 	WXRayRate = 200,
@@ -3774,6 +3775,7 @@ local A3DMarkerVisible, A3DMarkerX, A3DMarkerY = false, nil, nil
 local function setA3DMarker(vis, x, y)
 	if not vis and x == nil and H2D.rings.SelMarker3D then H2D.ring("SelMarker3D", 0, 0, false) end
 	if not vis and x == nil and H2D.selAll and H2D.selAll.shown > 0 then H2D.selAllHide() end
+	if not vis and x == nil and H2D.targetDiamond and H2D.targetDiamond.Visible then H2D.targetMark(0, 0, false) end
 	if vis and H2D.marker3DColor ~= Config.A3DMarkerColor then
 		H2D.marker3DColor = Config.A3DMarkerColor
 		A3DMarker.BackgroundColor3 = Config.A3DMarkerColor
@@ -3813,6 +3815,43 @@ function H2D.ring(name, x, y, vis, color)
 end
 
 H2D.selAll = { pool = {}, shown = 0 }
+
+function H2D.targetMark(x, y, vis, color)
+	local mark = H2D.targetDiamond
+	if not mark or not mark.Parent then
+		if not vis then return end
+		mark = Instance.new("Frame")
+		mark.Name = "TargetMarker"
+		mark.AnchorPoint = Vector2.new(0.5, 0.5)
+		mark.Size = UDim2.fromOffset(11, 11)
+		mark.Rotation = 45
+		mark.BackgroundTransparency = 1
+		mark.BorderSizePixel = 0
+		mark.Active = false
+		mark.ZIndex = 21
+		mark.Parent = Screen
+		local edge = Instance.new("UIStroke")
+		edge.Thickness = 2
+		edge.Parent = mark
+		local core = Instance.new("Frame")
+		core.Name = "Core"
+		core.AnchorPoint = Vector2.new(0.5, 0.5)
+		core.Position = UDim2.fromScale(0.5, 0.5)
+		core.Size = UDim2.fromOffset(3, 3)
+		core.BorderSizePixel = 0
+		core.ZIndex = 21
+		core.Parent = mark
+		H2D.targetDiamond = mark
+	end
+	if vis then
+		local edge = mark:FindFirstChildOfClass("UIStroke")
+		if edge and edge.Color ~= color then edge.Color = color end
+		local core = mark:FindFirstChild("Core")
+		if core and core.BackgroundColor3 ~= color then core.BackgroundColor3 = color end
+		mark.Position = UDim2.fromOffset(x, y)
+	end
+	if mark.Visible ~= vis then mark.Visible = vis end
+end
 
 function H2D.selAllHide()
 	local S = H2D.selAll
@@ -5991,46 +6030,64 @@ function A3DGroup.normalizeOffset(part, offset)
 end
 
 function A3DGroup.selMarker(camera, part, show)
-	if not show or not Config.A3DSelMarker or not Config.A3DMaster then
+	if Target3D and Target3D.manual and Target3D.part then
+		A3DGroup.picked, A3DGroup.pickedNorm = Target3D.part, Target3D.selNorm
+	end
+	if not A3DGroup.activeSignature and not (Target3D and Target3D.manual) then
+		A3DGroup.picked, A3DGroup.pickedNorm = nil, nil
+	end
+	if not show or not Config.A3DMaster then
 		H2D.ring("SelMarker3D", 0, 0, false)
 		H2D.selAllHide()
+		H2D.targetMark(0, 0, false)
 		return
 	end
-	local world = part.Position
-	local norm = Target3D and Target3D.selNorm
-	if Config.A3DSelMarkerMode == "Selected Only" then
-		H2D.selAllHide()
-	else
-		local points = {}
-		local usePoint = Config.A3DSelMarkerPoint == "Selected Point" and norm
-		for i = 1, T3DCount do
-			local rec = T3DList[i]
-			local other = rec and rec.part
-			if other and other ~= part and other.Parent then
-				local at = other.Position
-				if usePoint then
-					local size = other.Size
-					at = other.CFrame:PointToWorldSpace(Vector3.new(norm.X * size.X, norm.Y * size.Y, norm.Z * size.Z))
-				end
-				local sp, on = camera:WorldToViewportPoint(at)
-				if on and sp.Z > 0 then
-					points[#points + 1] = Vector2.new(sp.X, sp.Y)
-					if #points >= 80 then break end
+	local function project(p, norm)
+		local at = p.Position
+		if norm then
+			local size = p.Size
+			at = p.CFrame:PointToWorldSpace(Vector3.new(norm.X * size.X, norm.Y * size.Y, norm.Z * size.Z))
+		end
+		local sp, on = camera:WorldToViewportPoint(at)
+		if on and sp.Z > 0 then return sp end
+		return nil
+	end
+	local picked = A3DGroup.picked
+	if picked and (not picked.Parent or (A3DGroup.count > 0 and not A3DGroup.index[picked])) then picked = nil end
+	if Config.A3DSelMarker then
+		local norm = Config.A3DSelMarkerPoint == "Selected Point" and A3DGroup.pickedNorm or nil
+		if Config.A3DSelMarkerMode == "Selected Only" then
+			H2D.selAllHide()
+		else
+			local points = {}
+			for i = 1, A3DGroup.count do
+				local other = A3DGroup.list[i]
+				if other and other ~= picked and other.Parent then
+					local sp = project(other, norm)
+					if sp then
+						points[#points + 1] = Vector2.new(sp.X, sp.Y)
+						if #points >= 80 then break end
+					end
 				end
 			end
+			H2D.selAllDraw(points, Config.A3DSelMarkerColor)
 		end
-		H2D.selAllDraw(points, Config.A3DSelMarkerColor)
-	end
-	if Config.A3DSelMarkerPoint == "Selected Point" and norm then
-		local size = part.Size
-		world = part.CFrame:PointToWorldSpace(Vector3.new(norm.X * size.X, norm.Y * size.Y, norm.Z * size.Z))
-	end
-	local point, onScreen = camera:WorldToViewportPoint(world)
-	if not onScreen or point.Z <= 0 then
+		local sp = picked and project(picked, norm)
+		if sp then
+			H2D.ring("SelMarker3D", sp.X, sp.Y, true, Config.A3DSelMarkerColor)
+		else
+			H2D.ring("SelMarker3D", 0, 0, false)
+		end
+	else
 		H2D.ring("SelMarker3D", 0, 0, false)
-		return
+		H2D.selAllHide()
 	end
-	H2D.ring("SelMarker3D", point.X, point.Y, true, Config.A3DSelMarkerColor)
+	local tp = Config.A3DTargetMarker and part and part.Parent and project(part, nil)
+	if tp then
+		H2D.targetMark(tp.X, tp.Y, true, Config.A3DTargetMarkerColor)
+	else
+		H2D.targetMark(0, 0, false)
+	end
 end
 
 function A3DGroup.aimOffset(part)
@@ -8396,7 +8453,7 @@ function H2D.hoverStep(camera)
 	local overMenu = Perf.uiBlock
 	local nothingSelected = Config.A3DMulti or (H2D.count == 0 and not A3DGroup.activeSignature)
 	local hovering2D = false
-	if Config.HoverHighlight and Config.AimMaster and nothingSelected and not overMenu then
+	if Config.HoverHighlight and Config.AimMaster and Config.A3DSelectMode == "2D" and nothingSelected and not overMenu then
 		if refresh2D then
 			local sx, sy = getCursorXY()
 			local ok, obj = pcall(H2D.pick, sx, sy)
@@ -8419,6 +8476,7 @@ function H2D.hoverStep(camera)
 		H2D.hoverBox(nil)
 	end
 	if not (camera and Config.A3DHoverHighlight and Config.A3DMaster and not hovering2D and not overMenu
+		and Config.A3DSelectMode ~= "2D"
 		and Config.A3DTargetSource ~= "Memory" and nothingSelected) then
 		hv.part = nil
 		H2D.hoverPart(nil, nil)
@@ -11212,13 +11270,11 @@ Theme.help = {
 	WXRayItems = "Makes hidden items glow in their real shape: tools, things you can pick up, and anything with a prompt or click to use it. The closest 40 are shown.",
 	WXRayItemColor = "The color items glow in, and the color of their names.",
 	WXRayItemOpacity = "How solid the glowing items are. Lower values keep them subtle; higher values make them pop through walls.",
-	WXRayObstacle = "Tints the obstacles that are hiding something, so the wall in front reads as a dark backdrop and the silhouettes behind it pop out. Only obstacles that actually cover something are tinted.",
+	WXRayObstacle = "Tints the obstacles that are hiding something, so the wall in front reads as a dark backdrop and the silhouettes behind it pop out. Only obstacles that actually cover something are tinted, and the tint stays on the obstacle's surface: your character, other players and anything standing in front of the wall are never covered by it.",
 	WXRayObstacleColor = "The tint color for obstacles that hide something. Dark colors make silhouettes stand out the most.",
 	WXRayObstacleOpacity = "How strong the obstacle tint is. Low values keep the wall readable; high values turn it into a solid backdrop.",
 	WXRayVertices = "Marks the shape of hidden objects. Dots: a point on every corner. Wireframe: corners plus every edge, so you can read the exact size and angle of what is behind the wall. Off: no marks.",
 	WXRayVertexColor = "The color of the corner dots and wireframe edges.",
-	WXRayBox = "Draws a box around each hidden object. 2D: a flat frame on your screen. Corners: only the four corners of that frame, lighter on the eye. 3D: a box that follows the object in the world. The closest 40 get a box.",
-	WXRayBoxColor = "The color of X-Ray boxes for objects; items use their own item color.",
 	WXRayLabels = "Shows the item's name and its distance in studs above it, so you know what it is before walking to it.",
 	UIAnim = "Master switch for every animation in Logic. Turn it off for an instant, motion-free menu; your choices below are kept for when you turn it back on. Saved for this PC, not inside configs.",
 	UIAnimSpeed = "How long animations take. Fast: snappy, almost instant. Normal: smooth and subtle (recommended). Relaxed: slower, softer motion.",
@@ -11263,7 +11319,10 @@ Theme.help = {
 	A3DShowMarker = "Marks the exact point the assist is aiming at, so you always know where it is going.",
 	A3DMarkerColor = "The color of the aim point marker.",
 	A3DSelMarker = "Shows a marker on the target you selected with the select key. It does not change the selection; it only shows or hides the marker.",
-	A3DSelMarkerMode = "All Targets (default): when you select a target, every target Logic identified as the same kind gets a ring marker too, and the one you selected keeps the solid marker. Selected Only: only the target you selected is marked.",
+	A3DTargetMarker = "Marks the target the assist would lock onto right now, chosen by your Target Priority and filters, with a small diamond. You see who will be picked before you even start tracking.",
+	A3DTargetMarkerColor = "The color of the target marker diamond.",
+	A3DSelectMode = "Which kind of target the Select Key grabs. 3D Targets (default): only parts in the 3D world can be selected and 2D screen elements are ignored. 2D Targets: only 2D screen elements can be selected and the 3D world is ignored. Click the button to switch.",
+	A3DSelMarkerMode = "All Targets (default): when you select a target, every instance listed in Selection > Current Selection gets a ring marker too, and the one you selected keeps the solid marker. Selected Only: only the target you selected is marked.",
 	A3DSelMarkerPoint = "Where the selection marker sits. Selected Point: exactly where you pressed the select key. Part Center: the middle of the selected part.",
 	A3DSelMarkerColor = "The color of the selection marker.",
 	A3DKey = "Point at a 3D part or a 2D screen element and press this key to select it. Every similar target is then found automatically. Press it on empty space to clear the selection.",
@@ -11520,6 +11579,21 @@ function Theme.hoverTick()
 	if Theme.showDesc() then Theme.descHover = true end
 end
 
+function Theme.shownOnScreen(gui, mx, my)
+	local node = gui
+	while node and node ~= Screen do
+		if node:IsA("GuiObject") then
+			if not node.Visible then return false end
+			if mx and node ~= gui and (node:IsA("ScrollingFrame") or node.ClipsDescendants) then
+				local p, sz = node.AbsolutePosition, node.AbsoluteSize
+				if mx < p.X or mx > p.X + sz.X or my < p.Y or my > p.Y + sz.Y then return false end
+			end
+		end
+		node = node.Parent
+	end
+	return node == Screen
+end
+
 function Theme.showDesc()
 	Theme.descHover = false
 	if not (Window.Visible and Content.Visible) then
@@ -11529,16 +11603,22 @@ function Theme.showDesc()
 	local m = UserInputService:GetMouseLocation()
 	local inset = GuiService:GetGuiInset()
 	local mx, my = m.X - inset.X, m.Y - inset.Y
-	local found
-	for row, page in pairs(Theme.descRows) do
-		local frame = page.frame
-		if row.Parent and row.Visible and frame.Visible then
+	for _, owner in ipairs(Theme.rightClickOwners or {}) do
+		if owner.Parent and owner.Visible then
+			local p, sz = owner.AbsolutePosition, owner.AbsoluteSize
+			if mx >= p.X and mx <= p.X + sz.X and my >= p.Y and my <= p.Y + sz.Y and Theme.shownOnScreen(owner) then
+				Theme.hideDesc()
+				return false
+			end
+		end
+	end
+	local found, area = nil, math.huge
+	for row in pairs(Theme.descRows) do
+		if row.Parent and row.Visible then
 			local p, sz = row.AbsolutePosition, row.AbsoluteSize
-			local fp, fs = frame.AbsolutePosition, frame.AbsoluteSize
-			if mx >= p.X and mx <= p.X + sz.X * 0.6 and my >= p.Y and my <= p.Y + sz.Y
-				and my >= fp.Y and my <= fp.Y + fs.Y then
-				found = row
-				break
+			if mx >= p.X and mx <= p.X + sz.X and my >= p.Y and my <= p.Y + sz.Y and sz.X * sz.Y < area
+				and Theme.shownOnScreen(row, mx, my) then
+				found, area = row, sz.X * sz.Y
 			end
 		end
 	end
@@ -13037,6 +13117,8 @@ function Theme.keyToggle(page, text, key, bindKey, modeKey, modes, opts)
 		ActiveKeybind = state
 		render()
 	end)
+	Theme.rightClickOwners = Theme.rightClickOwners or {}
+	table.insert(Theme.rightClickOwners, pill)
 	pill.MouseButton2Click:Connect(function()
 		if lockInfo(opts) or not modeKey then return end
 		if ActiveKeybind == state then
@@ -16396,6 +16478,7 @@ function WorldState.xrayClear()
 	x.active, x.next = false, 0
 	for _, g in pairs(x.ghosts) do WorldState.xrayDrop(g) end
 	table.clear(x.ghosts)
+	WorldState.xrayTint(nil)
 	table.clear(x.cover)
 	for _, tag in pairs(x.labels) do tag:Destroy() end
 	table.clear(x.labels)
@@ -16435,7 +16518,67 @@ function WorldState.xrayCorners(cf, size)
 	return corners
 end
 
-function WorldState.xrayMark(g, part, style, withBox, vcolor, bcolor)
+function WorldState.xrayTint(list)
+	local x = WorldState.xrayState
+	local tints = x.tints
+	if not tints then
+		tints = {}
+		x.tints = tints
+	end
+	local color = Config.WXRayObstacleColor or Color3.fromRGB(14, 15, 19)
+	local alpha = 1 - math.clamp((Config.WXRayObstacleOpacity or 35) / 100, 0, 1)
+	local keep, highlights = {}, 0
+	for _, t in pairs(tints) do
+		if not t.box then highlights += 1 end
+	end
+	for _, part in ipairs(list or {}) do
+		local t = tints[part]
+		if t and not t.inst.Parent then
+			tints[part] = nil
+			t = nil
+		end
+		if not t then
+			if part:IsA("Part") and part.Shape == Enum.PartType.Block then
+				local box = Instance.new("BoxHandleAdornment")
+				box.AlwaysOnTop = false
+				box.ZIndex = 0
+				box.Adornee = part
+				box.Parent = WorldState.xrayHost()
+				t = { inst = box, box = true }
+			elseif highlights < 20 then
+				local hl = Instance.new("Highlight")
+				hl.DepthMode = Enum.HighlightDepthMode.Occluded
+				hl.OutlineTransparency = 1
+				hl.Adornee = part
+				hl.Parent = WorldState.xrayHost()
+				highlights += 1
+				t = { inst = hl }
+			end
+			tints[part] = t
+		end
+		if t then
+			keep[part] = true
+			local inst = t.inst
+			if t.box then
+				local size = part.Size + Vector3.new(0.06, 0.06, 0.06)
+				if inst.Size ~= size then inst.Size = size end
+				if inst.Color3 ~= color then inst.Color3 = color end
+				if inst.Transparency ~= alpha then inst.Transparency = alpha end
+			else
+				if inst.FillColor ~= color then inst.FillColor = color end
+				if inst.FillTransparency ~= alpha then inst.FillTransparency = alpha end
+			end
+		end
+	end
+	for part, t in pairs(tints) do
+		if not keep[part] then
+			t.inst:Destroy()
+			tints[part] = nil
+		end
+	end
+end
+
+function WorldState.xrayMark(g, part, style, vcolor)
 	g.marks = g.marks or {}
 	local host = WorldState.xrayHost()
 	local function edges(corners, color, thickness, transparency)
@@ -16478,93 +16621,9 @@ function WorldState.xrayMark(g, part, style, withBox, vcolor, bcolor)
 			if style == "Wireframe" then edges(corners, vcolor, 1, 0.25) end
 		end
 	end
-	if withBox then edges(WorldState.xrayCorners(CFrame.new(), part.Size), bcolor, 2, 0) end
 end
 
-function WorldState.xrayBoxes(camera)
-	local x = WorldState.xrayState
-	local style = Config.WXRayBox
-	local list = (Config.WXRay and (style == "2D" or style == "Corners")) and x.boxList or nil
-	local pool = x.boxPool
-	if not pool then
-		pool = {}
-		x.boxPool = pool
-	end
-	local used = 0
-	if list then
-		local host = x.boxHost
-		if not host or not host.Parent then
-			host = Instance.new("Frame")
-			host.Name = Theme.randomName()
-			host.Size = UDim2.fromScale(1, 1)
-			host.BackgroundTransparency = 1
-			host.BorderSizePixel = 0
-			host.Active = false
-			host.ZIndex = 3
-			host.Parent = Visuals2D.overlay
-			x.boxHost = host
-		end
-		for _, b in ipairs(list) do
-			local part = b[1]
-			if part.Parent then
-				local minX, minY, maxX, maxY, ok = math.huge, math.huge, -math.huge, -math.huge, true
-				for _, corner in ipairs(WorldState.xrayCorners(part.CFrame * b[2], b[3])) do
-					local sp = camera:WorldToViewportPoint(corner)
-					if sp.Z <= 0 then ok = false break end
-					minX, minY = math.min(minX, sp.X), math.min(minY, sp.Y)
-					maxX, maxY = math.max(maxX, sp.X), math.max(maxY, sp.Y)
-				end
-				if ok then
-					used += 1
-					local e = pool[used]
-					if not e then
-						local frame = Instance.new("Frame")
-						frame.BackgroundTransparency = 1
-						frame.BorderSizePixel = 0
-						frame.Active = false
-						frame.ZIndex = 3
-						frame.Parent = host
-						local stroke = Instance.new("UIStroke")
-						stroke.Thickness = 1
-						stroke.Parent = frame
-						local bars = {}
-						for i = 1, 8 do
-							local bar = Instance.new("Frame")
-							bar.BorderSizePixel = 0
-							bar.ZIndex = 3
-							bar.Parent = frame
-							bars[i] = bar
-						end
-						e = { frame = frame, stroke = stroke, bars = bars }
-						pool[used] = e
-					end
-					local color = b[4] and (Config.WXRayItemColor or Color3.new(1, 1, 1)) or (Config.WXRayBoxColor or Color3.new(1, 1, 1))
-					local w, h = math.max(2, maxX - minX), math.max(2, maxY - minY)
-					e.frame.Position = UDim2.fromOffset(minX, minY)
-					e.frame.Size = UDim2.fromOffset(w, h)
-					e.frame.Visible = true
-					local corners = style == "Corners"
-					e.stroke.Enabled = not corners
-					e.stroke.Color = color
-					local lw, lh = math.max(3, math.floor(w * 0.25)), math.max(3, math.floor(h * 0.25))
-					for i, bar in ipairs(e.bars) do
-						bar.Visible = corners
-						if corners then
-							bar.BackgroundColor3 = color
-							local right, bottom, vertical = (i - 1) % 4 >= 2, (i - 1) % 2 == 1, i > 4
-							bar.AnchorPoint = Vector2.new(right and 1 or 0, bottom and 1 or 0)
-							bar.Position = UDim2.fromScale(right and 1 or 0, bottom and 1 or 0)
-							bar.Size = vertical and UDim2.fromOffset(1, lh) or UDim2.fromOffset(lw, 1)
-						end
-					end
-				end
-			end
-		end
-	end
-	for i = used + 1, #pool do
-		if pool[i].frame.Visible then pool[i].frame.Visible = false end
-	end
-end
+
 
 function WorldState.xrayRay(origin, target, part, owner, params, budget)
 	local dir = target - origin
@@ -16741,8 +16800,7 @@ function WorldState.xrayScan(now, camera)
 	local fade = Config.WXRayFade ~= false
 	local shown, partly, hiddenItems, taken = 0, 0, 0, 0
 	local budget = { n = detail.rays, all = {} }
-	local order, boxList = {}, {}
-	local boxOn = Config.WXRayBox == "2D" or Config.WXRayBox == "Corners"
+	local order = {}
 	for _, e in ipairs(objects) do
 		if taken >= detail.cap then break end
 		local crowded = e.big < 2 and e.part.Parent and (small[e.part.Parent] or 0) > detail.mass
@@ -16753,7 +16811,6 @@ function WorldState.xrayScan(now, camera)
 			if r then
 				want[e.part] = { kind = "objects", blocks = r ~= "full" and r or nil, key = k }
 				order[#order + 1] = e.part
-				if boxOn and #boxList < 40 then boxList[#boxList + 1] = { e.part, CFrame.new(), e.part.Size, false } end
 				fades[e.part] = fade and math.clamp(e.d / radius, 0, 1) * 0.75 or 0
 				shown += 1
 				if r ~= "full" then partly += 1 end
@@ -16778,14 +16835,6 @@ function WorldState.xrayScan(now, camera)
 		end
 		if any then
 			hiddenItems += 1
-			if boxOn and #boxList < 40 then
-				local cf, size = e.part.CFrame, e.part.Size
-				if e.owner:IsA("Model") then
-					local okBox, a, b = pcall(e.owner.GetBoundingBox, e.owner)
-					if okBox then cf, size = a, b end
-				end
-				boxList[#boxList + 1] = { e.part, e.part.CFrame:ToObjectSpace(cf), size, true }
-			end
 			if labels then
 				local cf, size = e.part.CFrame, e.part.Size
 				if e.owner:IsA("Model") then
@@ -16833,11 +16882,12 @@ function WorldState.xrayScan(now, camera)
 			end
 		end
 		table.sort(obstacles, function(a, b) return a[2] < b[2] end)
-		for i = 1, math.min(#obstacles, 120) do
-			want[obstacles[i][1]] = { kind = "obstacles", key = "full" }
-		end
+		local tintList = {}
+		for i = 1, math.min(#obstacles, 150) do tintList[i] = obstacles[i][1] end
+		WorldState.xrayTint(tintList)
+	else
+		WorldState.xrayTint(nil)
 	end
-	x.boxList = boxList
 	for part, g in pairs(x.ghosts) do
 		local w = want[part]
 		if not w or w.kind ~= g.kind or w.key ~= g.key or not part.Parent then
@@ -16875,7 +16925,7 @@ function WorldState.xrayScan(now, camera)
 			x.ghosts[part] = g
 		end
 		if g then
-			local t = w.kind == "obstacles" and 0 or math.floor(math.clamp(base + (fades[part] or 0) * (1 - base), 0, 0.97) * 20 + 0.5) / 20
+			local t = math.floor(math.clamp(base + (fades[part] or 0) * (1 - base), 0, 0.97) * 20 + 0.5) / 20
 			local cf = part.CFrame
 			for _, piece in ipairs(g.pieces) do
 				local inst = piece[1]
@@ -16885,21 +16935,18 @@ function WorldState.xrayScan(now, camera)
 		end
 	end
 	local vstyle = Config.WXRayVertices or "Dots"
-	local box3d = Config.WXRayBox == "3D"
 	local vcolor = Config.WXRayVertexColor or Color3.new(1, 1, 1)
-	local bcolor = Config.WXRayBoxColor or Color3.new(1, 1, 1)
 	local marked = 0
 	for _, part in ipairs(order) do
 		local g = x.ghosts[part]
 		if g then
 			marked += 1
 			local style = marked <= (vstyle == "Wireframe" and 50 or 100) and vstyle or "Off"
-			local withBox = box3d and marked <= 40
-			local mk = style .. tostring(withBox) .. g.key .. tostring(vcolor) .. tostring(bcolor)
+			local mk = style .. g.key .. tostring(vcolor)
 			if g.markKey ~= mk then
 				WorldState.xrayUnmark(g)
 				g.markKey = mk
-				WorldState.xrayMark(g, part, style, withBox, vcolor, g.kind == "items" and (Config.WXRayItemColor or bcolor) or bcolor)
+				WorldState.xrayMark(g, part, style, vcolor)
 			end
 		end
 	end
@@ -16916,8 +16963,6 @@ function WorldState.xrayStep()
 	if not Config.WXRay then
 		if x.active then
 			WorldState.xrayClear()
-			x.boxList = nil
-			WorldState.xrayBoxes(workspace.CurrentCamera)
 			local stat = x.statLabel
 			if stat and stat.Parent then stat.Text = "X-Ray is off." end
 		end
@@ -16933,17 +16978,9 @@ function WorldState.xrayStep()
 	end
 	local objectsView = WorldState.xrayView("objects")
 	local itemsView = WorldState.xrayView("items")
-	local obstaclesView = WorldState.xrayView("obstacles")
-	objectsView.vp.ZIndex, itemsView.vp.ZIndex, obstaclesView.vp.ZIndex = 1, 2, 0
-	local obstaclesOn = Config.WXRayObstacle ~= false and Config.WXRayOccludedOnly ~= false
-	obstaclesView.vp.Visible = obstaclesOn
-	if obstaclesOn then
-		obstaclesView.vp.ImageColor3 = Config.WXRayObstacleColor or Color3.fromRGB(14, 15, 19)
-		obstaclesView.vp.ImageTransparency = 1 - math.clamp((Config.WXRayObstacleOpacity or 35) / 100, 0, 1)
-	end
-	WorldState.xrayBoxes(camera)
+	objectsView.vp.ZIndex, itemsView.vp.ZIndex = 1, 2
 	local shaded = Config.WXRayStyle ~= "Flat"
-	for _, v in ipairs({ objectsView, itemsView, obstaclesView }) do
+	for _, v in ipairs({ objectsView, itemsView }) do
 		v.cam.CFrame = camera.CFrame
 		if v.cam.FieldOfView ~= camera.FieldOfView then v.cam.FieldOfView = camera.FieldOfView end
 		if v.shade ~= shaded then
@@ -17497,6 +17534,7 @@ function Visuals2D.createColorButton(page, text, key)
 		Theme.label(closeButton, 17, Theme.Sub)
 		closeButton.ZIndex = 110
 		closeButton.Parent = picker
+		Instance.new("UICorner", closeButton).CornerRadius = Theme.Round
 		closeButton.MouseButton1Click:Connect(closePicker)
 
 		local sv = Instance.new("Frame")
@@ -17571,7 +17609,7 @@ function Visuals2D.createColorButton(page, text, key)
 		hueThumb.BorderSizePixel = 0
 		hueThumb.ZIndex = 104
 		hueThumb.Parent = hueBar
-		Instance.new("UICorner", hueThumb).CornerRadius = Theme.Corner
+		Instance.new("UICorner", hueThumb).CornerRadius = Theme.Round
 		Theme.border(hueThumb, Theme.Well, 1)
 
 		local alphaBar = Instance.new("TextButton")
@@ -17616,7 +17654,7 @@ function Visuals2D.createColorButton(page, text, key)
 		alphaThumb.BorderSizePixel = 0
 		alphaThumb.ZIndex = 105
 		alphaThumb.Parent = alphaBar
-		Instance.new("UICorner", alphaThumb).CornerRadius = Theme.Corner
+		Instance.new("UICorner", alphaThumb).CornerRadius = Theme.Round
 		Theme.border(alphaThumb, Theme.Well, 1)
 
 		formatButton = Instance.new("TextButton")
@@ -17631,6 +17669,7 @@ function Visuals2D.createColorButton(page, text, key)
 		formatButton.TextColor3 = Theme.Text
 		formatButton.ZIndex = 102
 		formatButton.Parent = picker
+		Instance.new("UICorner", formatButton).CornerRadius = Theme.Round
 		Theme.border(formatButton, Theme.Border)
 		formatArrow = Instance.new("TextLabel")
 		formatArrow.AnchorPoint = Vector2.new(1, 0.5)
@@ -18187,10 +18226,6 @@ do
 	Theme.conditional(p, function() return Config.WXRayVertices ~= "Off" end, function()
 		Visuals2D.createColorButton(p, "Vertex Color", "WXRayVertexColor")
 	end)
-	createCycle(p, "Box", "WXRayBox", { "Off", "2D", "Corners", "3D" })
-	Theme.conditional(p, function() return Config.WXRayBox ~= "Off" end, function()
-		Visuals2D.createColorButton(p, "Box Color", "WXRayBoxColor")
-	end)
 
 	createSection(p, "Items")
 	createToggle(p, "Glowing Items", "WXRayItems")
@@ -18548,13 +18583,12 @@ do
 		lock = Theme.only3D, lockText = "3D only", showLocked = true,
 		desc = "Only targets within this distance from you are tracked, so it ignores far-away enemies and focuses on the ones that matter. 0 = no limit.",
 	})
-	createSection(p, "Marker")
-	createToggle(p, "Enabled", "A3DShowMarker", { desc = "Marks the exact point being aimed at, so you always know where the assist is going." })
+	createSection(p, "Markers")
+	createToggle(p, "Aim Point Marker", "A3DShowMarker", { desc = "Marks the exact point being aimed at while the assist tracks, so you always know where it is going." })
 	Theme.conditional(p, function() return Config.A3DShowMarker end, function()
-		Visuals2D.createColorButton(p, "Marker Color", "A3DMarkerColor")
+		Visuals2D.createColorButton(p, "Aim Point Color", "A3DMarkerColor")
 	end)
-	createSection(p, "Selection Marker")
-	createToggle(p, "Enabled", "A3DSelMarker", {
+	createToggle(p, "Selection Marker", "A3DSelMarker", {
 		onChange = function(on)
 			Config.SelMarker = on
 			if not on then
@@ -18563,16 +18597,22 @@ do
 				H2D.selAllHide()
 			end
 		end,
-		desc = "Show or hide the selection marker for both 2D and 3D targets. This is independent of the Aim Point marker and does not clear your selection.",
+		desc = "Shows which target you selected with the Select Key, for both 2D and 3D targets. It never changes or clears your selection.",
 	})
 	Theme.conditional(p, function() return Config.A3DSelMarker end, function()
 		createCycle(p, "Mark", "A3DSelMarkerMode", { "All Targets", "Selected Only" }, {
-			desc = "All Targets: every target identified with your selection gets a ring, the selected one stays solid. Selected Only: just the target you picked.",
+			desc = "All Targets: every instance in Selection > Current Selection gets a ring and the one you selected stays solid. Selected Only: just the target you picked.",
 		})
 		createCycle(p, "Marker Point", "A3DSelMarkerPoint", { "Selected Point", "Part Center" }, {
-			desc = "Selected Point: the marker sits exactly where you pressed the Select Key. Part Center: the marker sits in the middle of the selected part.",
+			desc = "Selected Point: the marker sits exactly where you pressed the Select Key. Part Center: the marker sits in the middle of the part.",
 		})
-		Visuals2D.createColorButton(p, "Marker Color", "A3DSelMarkerColor")
+		Visuals2D.createColorButton(p, "Selection Color", "A3DSelMarkerColor")
+	end)
+	createToggle(p, "Target Marker", "A3DTargetMarker", {
+		lock = Theme.only3D, lockText = "3D only", showLocked = true,
+	})
+	Theme.conditional(p, function() return Config.A3DTargetMarker end, function()
+		Visuals2D.createColorButton(p, "Target Color", "A3DTargetMarkerColor")
 	end)
 
 end
@@ -18597,6 +18637,41 @@ do
 		lock = a3dLocked,
 		desc = "Point at a 3D part or a 2D screen element and press it to select it: the script detects which kind it is, and every similar target is found automatically. Press it again on a selected target to release it. With Wall Check on, only 3D targets in the same area as your selection count.",
 	})
+	do
+		table.insert(p.keys, "A3DSelectMode")
+		local holder = Instance.new("Frame")
+		holder.Size = UDim2.new(1, 0, 0, 18)
+		holder.BackgroundTransparency = 1
+		holder.LayoutOrder = nextOrder(p)
+		holder.Parent = p.frame
+		local label = Instance.new("TextLabel")
+		label.Size = UDim2.new(0.5, -6, 1, 0)
+		label.BackgroundTransparency = 1
+		label.TextXAlignment = Enum.TextXAlignment.Left
+		label.Text = "Target Type"
+		Theme.label(label, 15)
+		label.Parent = holder
+		local field = Instance.new("TextButton")
+		field.AnchorPoint = Vector2.new(1, 0.5)
+		field.Position = UDim2.new(1, 0, 0.5, 0)
+		field.Size = UDim2.new(0.5, 0, 0, 16)
+		field.Text = "3D Targets"
+		field.Parent = holder
+		Theme.roundButton(field)
+		Theme.label(field, 14)
+		Theme.fitDropdown(holder, label, field)
+		field.MouseButton1Click:Connect(function()
+			Config.A3DSelectMode = Config.A3DSelectMode == "2D" and "3D" or "2D"
+			H2D.hoverBox(nil)
+			H2D.hoverPart(nil, nil)
+			Theme.popIn(field, 0.94, "UIAnimMenu")
+			refreshAll()
+		end)
+		register(function()
+			field.Text = Config.A3DSelectMode == "2D" and "2D Targets" or "3D Targets"
+		end, p)
+		addDesc(p)
+	end
 	createToggle(p, "Hover Highlight", "A3DHoverHighlight", {
 		lock = a3dLocked,
 		desc = "While nothing is selected, whatever is under your cursor (a 3D part or a 2D screen element) gets a white outline with its corners marked, so you can see exactly what the Select Key will grab before you press it.",
@@ -21419,7 +21494,7 @@ bind(UserInputService.InputBegan, function(input, gameProcessed)
 	end
 
 	local consumed2D = false
-	if Config.AimMaster and Config.HitboxKey ~= Enum.KeyCode.Unknown
+	if Config.AimMaster and Config.A3DSelectMode == "2D" and Config.HitboxKey ~= Enum.KeyCode.Unknown
 		and inputIs(input, Config.HitboxKey) and not mouseBlocked and not pointerOverWindow() then
 		local previousSel = H2D.lastSel
 		local okP, resP = pcall(H2D.press)
@@ -21460,7 +21535,7 @@ bind(UserInputService.InputBegan, function(input, gameProcessed)
 
 		local cursorSource = Config.A3DTargetSource ~= "Memory"
 		if cursorSource and Config.A3DKey ~= Enum.KeyCode.Unknown and kc == Config.A3DKey then
-			if not consumed2D then toggleTarget3D() end
+			if not consumed2D and Config.A3DSelectMode ~= "2D" then toggleTarget3D() end
 		elseif (Config.A3DTrackKey ~= Config.A3DKey or not cursorSource)
 			and not mouseBlocked and inputIs(input, Config.A3DTrackKey) then
 			toggleA3DTracking()
