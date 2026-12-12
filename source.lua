@@ -18603,9 +18603,11 @@ do
 		createCycle(p, "Mark", "A3DSelMarkerMode", { "All Targets", "Selected Only" }, {
 			desc = "All Targets: every instance in Selection > Current Selection gets a ring and the one you selected stays solid. Selected Only: just the target you picked.",
 		})
-		createCycle(p, "Marker Point", "A3DSelMarkerPoint", { "Selected Point", "Part Center" }, {
-			desc = "Selected Point: the marker sits exactly where you pressed the Select Key. Part Center: the marker sits in the middle of the part.",
-		})
+		Theme.conditional(p, function() return Config.A3DTargetSource == "Select With Cursor (Recommended for Bots)" end, function()
+			createCycle(p, "Marker Point", "A3DSelMarkerPoint", { "Selected Point", "Part Center" }, {
+				desc = "Selected Point: the marker sits exactly where you pressed the Select Key. Part Center: the marker sits in the middle of the part.",
+			})
+		end)
 		Visuals2D.createColorButton(p, "Selection Color", "A3DSelMarkerColor")
 	end)
 	createToggle(p, "Target Marker", "A3DTargetMarker", {
