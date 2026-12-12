@@ -608,7 +608,6 @@ local Flick3DState = {
 	flick3DPending = false, flick3DStarted = 0, flick3DTarget = nil,
 }
 
--- Solara input extension. No weapon remotes are used.
 Flick3DState.solara = { syntheticUntil = 0, warned = false, held = false,
 	frame = -1, identity = nil, nextClick = 0, lastClick = -math.huge, ray = RaycastParams.new() }
 function Flick3DState.solaraClick()
@@ -9581,7 +9580,6 @@ function H2D.lim.adjust3D(camera, tx, ty, ax, ay, dt, holdAlpha)
 	end
 end
 
--- Use the existing 3D projection and validated selected target.
 function Flick3DState.rayHitsPart(camera, part, x, y, anyPart)
 	local model = part:FindFirstAncestorOfClass("Model")
 	local params = Flick3DState.solara.ray
@@ -9591,10 +9589,6 @@ function Flick3DState.rayHitsPart(camera, part, x, y, anyPart)
 	local hit = workspace:Raycast(ray.Origin, ray.Direction * ((part.Position - ray.Origin).Magnitude + part.Size.Magnitude + 10), params)
 	return hit ~= nil and (hit.Instance == part or (anyPart and model ~= nil and hit.Instance:IsDescendantOf(model)))
 end
--- Screen-space occupancy of the same target silhouette used by H2D.lim.
--- Inverse-project the actual viewport pixel into the scene. Unlike an AABB or
--- a finish-radius test, only the first visible surface at that pixel qualifies.
--- Keep this separate from the triggerbot's existing visibility check.
 function Flick3DState.anyPartReached(camera, part, x, y)
 	if not camera or not part or not part.Parent then return false end
 	local vs = camera.ViewportSize
@@ -9618,8 +9612,6 @@ function Flick3DState.anyPartReached(camera, part, x, y)
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances = ignore
 	local direction = ray.Direction * A3DGroup.rayDistance()
-	-- Invisible helper parts (including an invisible HumanoidRootPart) must
-	-- not enlarge the silhouette or hide the real visible body underneath.
 	for _ = 1, 16 do
 		local result = workspace:Raycast(ray.Origin, direction, params)
 		if not result then return false end
@@ -9629,9 +9621,6 @@ function Flick3DState.anyPartReached(camera, part, x, y)
 			ignore[#ignore + 1] = hit
 			params.FilterDescendantsInstances = ignore
 		else
-			-- Membership in the shared silhouette prevents unrelated parts of
-			-- a larger model from triggering a click. An opaque foreground
-			-- object blocks the pixel, even if the target is behind it.
 			if not table.find(list, hit) then return false end
 			if unit and hit ~= part and not hit:IsDescendantOf(unit) then return false end
 			return hit.Parent ~= nil
@@ -10260,8 +10249,6 @@ local function aim3DStep(dt)
 				end
 			end
 		end
-		-- Camera updates are checked on the next tracking frame, after the
-		-- engine has had a chance to apply the new view. No speculative click.
 	else
 
 		local sx, sy
@@ -10277,8 +10264,6 @@ local function aim3DStep(dt)
 			end
 		end
 		if sx and (sx ~= 0 or sy ~= 0) then
-			-- mousemoverel may return before the cursor event reaches Roblox.
-			-- Let the next tracking frame read the actual cursor before clicking.
 			moveCursor(sx, sy)
 			if shotPending then Flick3DState.noteMove(camera, sx, sy) end
 		end
@@ -19188,7 +19173,6 @@ end
 
 Theme.loadStep(0.74, "Building Settings...")
 
--- Settings navigation uses the same collapsible sidebar groups as Aim/Visuals.
 register(function()
 	for _, c in pairs(Categories) do
 		local flag = c.button:FindFirstChild("Flag")
@@ -19693,7 +19677,6 @@ end
 
 Theme.loadStep(0.84, "Reading your configs...")
 
--- Settings / Configs: Solara local JSON profiles, using Logic's native theme.
 do
 	local p = newPage(SET, "Profiles Manage")
 	local http = game:GetService("HttpService")
@@ -19749,7 +19732,6 @@ do
 			end
 		end
 	end
-	-- Save permissions with activation settings even if General is not selected.
 	for _, k in ipairs({ "AimMaster", "A3DMaster", "A3DEnabled", "A3DTrackKey", "A3DMode" }) do state.activation[k] = true end
 	state.mouse.ToggleKey = true
 	state.mouse.HitboxKey = true
@@ -19933,7 +19915,6 @@ do
 			if Theme.globalKeys[k] then
 			elseif compatible(k, v) then pending[k] = v else table.insert(skipped, tostring(k)) end
 		end
-		-- Clear transient tracking before applying saved values (not afterward).
 		releaseTarget3D(); H2D.clearAll(); Flick3DState.resetTrigger(); KeyHeld = false
 		local count = 0; for k, v in pairs(pending) do Config[k] = v; count += 1 end
 		if Config.A3DMaster then
